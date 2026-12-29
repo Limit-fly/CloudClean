@@ -52,4 +52,25 @@
 
 ## 验证
 
-构建与测试命令见 [README](../README.md)。[核心测试](test_report_core.md) 使用临时卸载键和测试程序自身模拟静默卸载，验证强制移除记录、备份、保留未选目录与后来新增的文件。[界面测试](test_report_gui.md) 覆盖树图下钻和中英文切换。现有软件和系统盘只读核对，没有执行真实第三方软件卸载。第三方卸载器的交互、子进程、提权和重启行为需在可还原的环境中另行验收。
+构建与测试命令见 [README](../README.md)。本地测试使用临时文件、独立 HKCU 键和测试程序自身。界面测试覆盖磁盘树图、图标及中英文切换。
+
+## 1.3.0 真实卸载验证
+
+新规则参考了 BCU 的 [快捷方式查找](https://github.com/BCUninstaller/Bulk-Crap-Uninstaller/blob/30da609384c98ba6e35c6530129541ea4ff3970a/source/UninstallTools/Junk/Finders/Misc/ShortcutJunk.cs) 和 [兼容性标记查找](https://github.com/BCUninstaller/Bulk-Crap-Uninstaller/blob/30da609384c98ba6e35c6530129541ea4ff3970a/source/UninstallTools/Junk/Finders/Registry/AppCompatFlagScanner.cs)。桌面只检查第一层，开始菜单递归检查。仅列出目标可执行文件位于已确认产品目录下的快捷方式，删除前再读链接目标。兼容性记录按完整目标路径匹配并逐值备份。隐藏组件也参与目录占用判断。
+
+在 [Windows Server 2022 临时虚拟机](https://github.com/Limit-fly/CloudClean/actions/runs/52467341752) 上运行生产核心代码，先排除已有安装，再核对 [安装包来源及 SHA-256](../tests/integration/run.ps1)。下表是本次运行结果，文件数量随软件首次启动行为可能变化。
+
+| 测试程序 | 方式 | 核查结果 |
+| --- | --- | --- |
+| Flow Launcher 1.19.5 | 普通卸载 | 原生 Update.exe 退出码为 0，清理 LocalAppData 下两个遗留文件，更新器已消失 |
+| ScreenToGif 2.41.1 | MSI 静默卸载 | 退出码为 0，主程序和注册记录已消失，未检测到额外残留 |
+| ShareX 17.1.0 | Inno Setup 静默卸载 | 检测到运行中保护，退出软件后卸载器返回 0，主程序和注册记录已消失 |
+| Greenshot 1.3.290 | 强制卸载 | 检测到运行中保护，退出软件后移除 99 个文件，含两条快捷方式。备份并移除 HKCU 卸载键及 HKLM 启动值 |
+
+[前一轮测试](https://github.com/Limit-fly/CloudClean/actions/runs/52466451468) 暴露了自更新器残留和软件启动后占用文件的问题。修复后，Squirrel 的 LocalAppData 目录需同时匹配 Update.exe、卸载参数和独立产品目录。静默或强制卸载遇到已识别的运行中程序时提示先退出。测试脚本只在临时虚拟机中关闭本次新安装且路径已核对的应用，产品代码不会结束其他进程。此测试覆盖真实安装器和卸载核心，不模拟点击第三方安装向导。
+
+## 在线更新
+
+[GitHub Releases](https://github.com/Limit-fly/CloudClean/releases) 使用标签 vX.Y.Z 和附件 CloudClean-X.Y.Z-win64.zip。ReleaseClient 只接受正式版、项目固定地址、指定附件名和 GitHub 提供的 SHA-256。单个附件上限为 256 MiB。校验只保证附件与仓库发布信息一致，不提供独立的代码签名。更新仅在用户点击时进行。保留旧目录，解压新版到新目录即可回退。
+
+开发者可在发布后运行 `bin/core_tests.exe --verify-release`，模拟旧版客户端，从正式接口下载至临时目录，校验后自动回收。
