@@ -1,5 +1,6 @@
 #include <QCoreApplication>
 #include "app/TitleBar.h"
+#include "ui/widgets/ThemeCanvas.h"
 
 #include "app/IconProvider.h"
 #include "app/Theme.h"
@@ -58,8 +59,8 @@ TitleBar::TitleBar(QWidget *parent)
 
     // ---------------- 品牌区 ----------------
     auto *logo = new QLabel(this);
-    logo->setFixedSize(40,40);
-    logo->setPixmap(QIcon(":/brand/cloudclean.ico").pixmap(40,40));
+    logo->setFixedSize(48,48);
+    logo->setPixmap(QIcon(":/brand/cloudclean.ico").pixmap(48,48));
     layout->addWidget(logo);
     layout->addSpacing(10);
 
@@ -198,6 +199,16 @@ void TitleBar::paintEvent(QPaintEvent *event)
     gradient.setColorAt(0.0,Theme::header());
     gradient.setColorAt(1.0,Theme::header(true));
     painter.fillRect(rect(), gradient);
+    if (Theme::dynamic()) {
+        // 边缘着色，搜索、用户信息和窗口按钮保持高对比度。
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        const auto art=ThemeCanvas::background(Theme::current().preset);
+        if (!art.isNull()) {
+            painter.setOpacity(.17);
+            painter.drawPixmap(rect(),art,QRect(0,art.height()/2-28,art.width(),56));
+            painter.setOpacity(1);
+        }
+    }
     if (Theme::current().preset==0 || Theme::current().preset==3) {
         // 细小光点呼应显示器和星夜主题，避开主标题。
         painter.setRenderHint(QPainter::Antialiasing);
@@ -206,6 +217,21 @@ void TitleBar::paintEvent(QPaintEvent *event)
             painter.setBrush(QColor(240,255,255,22+(i*29)%54));
             const int r = i%4==0 ? 2 : 1;
             painter.drawEllipse(QPoint(260+i*97%qMax(1,width()-380),i*41%height()),r,r);
+        }
+    }
+    if (Theme::current().preset==0) {
+        // 顶栏两侧的云层与侧栏小伙伴呼应。
+        painter.setPen(Qt::NoPen);
+        for(int group:{0,1}) {
+            int x=group ? width()-445 : 300;
+            for(int i=0;i<6;++i) {
+                int r=16+(i*13)%18;
+                painter.setBrush(QColor(182,233,255,31));
+                painter.drawEllipse(QPoint(x+i*31,76),r,r);
+            }
+            painter.setBrush(QColor("#FFDF8A"));
+            painter.drawPolygon(QPolygon({{x+84,9},{x+87,16},{x+92,18},{x+87,20},
+                         {x+84,27},{x+82,20},{x+76,18},{x+82,16}}));
         }
     }
     painter.setPen(QColor(0, 0, 0, 18));

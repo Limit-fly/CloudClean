@@ -2493,5 +2493,73 @@ Continue only if you trust this uninstaller.
       <source>稍后再说</source>
       <translation>Later</translation>
     </message>
+    <message>
+      <source>晴海扬帆</source>
+      <translation>Azure Voyage</translation>
+    </message>
+    <message>
+      <source>落日灯塔</source>
+      <translation>Sunset Beacon</translation>
+    </message>
+    <message>
+      <source>樱风忍里</source>
+      <translation>Sakura Vale</translation>
+    </message>
+    <message>
+      <source>月下疾影</source>
+      <translation>Moonlit Dash</translation>
+    </message>
+    <message>
+      <source>悬城信标</source>
+      <translation>Sky Citadel</translation>
+    </message>
+    <message>
+      <source>赤沙车队</source>
+      <translation>Dune Convoy</translation>
+    </message>
+    <message>
+      <source>青岚洞府</source>
+      <translation>Jade Peaks</translation>
+    </message>
+    <message>
+      <source>月照莲池</source>
+      <translation>Lotus Moon</translation>
+    </message>
+    <message>
+      <source>海上冒险</source>
+      <translation>Ocean adventure</translation>
+    </message>
+    <message>
+      <source>忍者物语</source>
+      <translation>Shinobi tales</translation>
+    </message>
+    <message>
+      <source>废土科幻</source>
+      <translation>Wasteland</translation>
+    </message>
+    <message>
+      <source>山海修仙</source>
+      <translation>Immortal realms</translation>
+    </message>
+    <message>
+      <source>云净小伙伴</source>
+      <translation>Cloud Buddy</translation>
+    </message>
+    <message>
+      <source>开启动效</source>
+      <translation>Animations</translation>
+    </message>
+    <message>
+      <source>传统主题</source>
+      <translation>Traditional themes</translation>
+    </message>
+    <message>
+      <source>动态主题</source>
+      <translation>Dynamic themes</translation>
+    </message>
+    <message>
+      <source>浅色和深色分别记住上次选择。首次使用浅色为云净伙伴，深色为星夜紫。</source>
+      <translation>Each mode remembers your choice. Light starts with Cloud Buddy and dark starts with Starlight.</translation>
+    </message>
   </context>
 </TS>

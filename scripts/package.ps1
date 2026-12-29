@@ -14,9 +14,9 @@ $licenses = Join-Path $app licenses
 New-Item -ItemType Directory $licenses -Force | Out-Null
 Copy-Item -LiteralPath $exe.FullName,"$root/bin/CloudClean.Update.exe","$root/LICENSE","$root/THIRD_PARTY.md" -Destination $app
 # Only deploy the image plugins used by CloudClean. The PDF and extended codecs are unnecessary.
-windeployqt --release --no-translations --no-system-d3d-compiler --no-opengl-sw --exclude-plugins qpdf,qgif,qicns,qjpeg,qtga,qtiff,qwbmp,qwebp "$app/CloudClean.exe"
+windeployqt --release --no-translations --no-system-d3d-compiler --no-opengl-sw --exclude-plugins qpdf,qgif,qicns,qtga,qtiff,qwbmp,qwebp "$app/CloudClean.exe"
 if ($LASTEXITCODE -ne 0) { throw 'Qt deployment failed' }
-foreach ($required in 'platforms/qwindows.dll','imageformats/qico.dll','tls/qschannelbackend.dll','Qt6Network.dll') {
+foreach ($required in 'platforms/qwindows.dll','imageformats/qico.dll','imageformats/qjpeg.dll','tls/qschannelbackend.dll','Qt6Network.dll') {
     if (!(Test-Path -LiteralPath "$app/$required")) { throw "Missing $required" }
 }
 foreach ($library in 'gcc','mingw-w64','winpthreads') {

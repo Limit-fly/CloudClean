@@ -8,7 +8,7 @@ class QLineEdit;
 class QPushButton;
 
 /**
- * @brief 网易云音乐风格的红色顶栏：Logo、前进/后退、搜索框、用户信息与窗口控制按钮。
+ * @brief 主题顶栏，包含程序图标、前进/后退、搜索框、用户信息与窗口控制按钮。
  *
  * 由于主窗口为无边框窗口（FramelessWindowHint），顶栏同时承担拖动窗口与双击最大化的职责。
  */

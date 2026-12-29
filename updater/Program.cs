@@ -24,7 +24,7 @@ internal static class Program
     static readonly HashSet<string> Added = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     static readonly string[] Required = {App, Helper, "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll",
         "Qt6Network.dll", "Qt6Svg.dll", @"platforms\qwindows.dll", @"tls\qschannelbackend.dll",
-        @"imageformats\qico.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll"};
+        @"imageformats\qico.dll", @"imageformats\qjpeg.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll"};
 
     static void Check(bool condition) { if (!condition) throw new InvalidDataException(); }
     static void Mark(string name, string value)

@@ -1,1 +1,11 @@
-<RCC><qresource prefix="/brand"><file>cloudclean.ico</file></qresource></RCC>
+<RCC><qresource prefix="/brand">
+  <file>cloudclean.ico</file>
+  <file>scenes/4.jpg</file>
+  <file>scenes/5.jpg</file>
+  <file>scenes/6.jpg</file>
+  <file>scenes/7.jpg</file>
+  <file>scenes/8.jpg</file>
+  <file>scenes/9.jpg</file>
+  <file>scenes/10.jpg</file>
+  <file>scenes/11.jpg</file>
+</qresource></RCC>

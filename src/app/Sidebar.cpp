@@ -1,6 +1,7 @@
 #include <QCoreApplication>
 #include "core/ReleaseClient.h"
 #include "app/Sidebar.h"
+#include "ui/widgets/ThemeCanvas.h"
 
 #include "app/AppPages.h"
 #include "app/IconProvider.h"
@@ -15,6 +16,45 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include <QVariantAnimation>
+
+namespace {
+// A 方案的选中标记短暂弹入。使用独立绘制层，不改变按钮布局和可点击范围。
+class NavButton final : public QPushButton {
+    QVariantAnimation m_pop;
+public:
+    explicit NavButton(QWidget *parent) : QPushButton(parent)
+    {
+        m_pop.setDuration(360);
+        m_pop.setStartValue(0.);
+        m_pop.setEndValue(1.);
+        m_pop.setEasingCurve(QEasingCurve::OutBack);
+        connect(&m_pop,&QVariantAnimation::valueChanged,this,[this]{ update(); });
+        connect(this,&QPushButton::toggled,this,[this](bool on){
+            if (on && Theme::current().preset==0 && Theme::current().motion) m_pop.start();
+        });
+    }
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        QPushButton::paintEvent(event);
+        const auto o=Theme::current();
+        if (o.preset!=0 || !isChecked() || fontMetrics().horizontalAdvance(text())>width()-67) return;
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const double k=o.motion && m_pop.state()==QAbstractAnimation::Running ? m_pop.currentValue().toDouble():1.;
+        p.translate(width()-21,height()/2);
+        p.scale(k,k);
+        p.rotate(15+55*(1-k));
+        p.setPen(Qt::NoPen);
+        p.setBrush("#FFDB83");
+        p.drawEllipse(QRectF(-5,0,10,7));
+        p.drawEllipse(QRectF(-7,-4,3.6,4.6));
+        p.drawEllipse(QRectF(-2,-7,4,5));
+        p.drawEllipse(QRectF(3.4,-4,3.6,4.6));
+    }
+};
+}
 
 Sidebar::Sidebar(QWidget *parent)
     : QWidget(parent)
@@ -56,7 +96,16 @@ Sidebar::Sidebar(QWidget *parent)
     layout->addSpacing(4);
     layout->addWidget(appearance);
     layout->addWidget(language);
-    layout->addStretch(1);
+    auto *scene = new ThemeCanvas(ThemeCanvas::Sidebar,this);
+    scene->setObjectName("sidebarView");
+    layout->addSpacing(5);
+    layout->addWidget(scene,1);
+    layout->addSpacing(6);
+    // 传统 B/C/D 保留弹性空白，容量卡始终贴近底部。
+    auto *gap = new QWidget(this);
+    gap->setProperty("themeGap",true);
+    gap->setVisible(Theme::current().preset!=0 && !Theme::dynamic());
+    layout->addWidget(gap,1);
 
     // ---------------- 底部 C 盘容量卡片 ----------------
     auto *diskCard = new QFrame(this);
@@ -117,13 +166,13 @@ void Sidebar::addSectionLabel(const QString &text)
 
 QPushButton *Sidebar::addNavItem(const QString &text, const QString &iconName, int page)
 {
-    auto *button = new QPushButton(this);
+    auto *button = new NavButton(this);
     button->setProperty("navButton", true);
     button->setCheckable(true);
     button->setCursor(Qt::PointingHandCursor);
     button->setFocusPolicy(Qt::NoFocus);
     button->setProperty("navIcon",iconName);
-    button->setIcon(IconProvider::dualIcon(iconName, 18, Theme::color("#5A5A5F"), Theme::color(Theme::kPrimary)));
+    button->setIcon(IconProvider::dualIcon(iconName, 18, Theme::color("#5A5A5F"), Theme::current().preset==0 ? QColor(Qt::white) : Theme::primary()));
     button->setIconSize(QSize(18, 18));
     button->setText(QStringLiteral("  ") + text);
     m_group->addButton(button, page);

@@ -14,11 +14,21 @@
 namespace {
 struct Style { const char *accent, *left, *right, *canvas, *side; int radius; };
 constexpr Style presets[] = {
-    {"#00768F","#132E55","#075A79","#F1F8FA","#E4F3F6",16},
+    {"#106EB0","#253977","#007D9A","#F3F9FF","#EBF5FF",16},
     {"#D63746","#C8253B","#E34150","#FCF7F8","#F9EFF0",10},
     {"#087A61","#12463F","#156853","#F2F7F3","#E4EFE9",5},
-    {"#7550B7","#302655","#613899","#F6F4FC","#ECE9F7",12}
+    {"#7550B7","#302655","#613899","#F6F4FC","#ECE9F7",12},
+    // 动态预设按题材成对排列，与资源编号保持一致。
+    {"#0079A2","#123E76","#008699","#F1FAFC","#DFF3FB",14},
+    {"#BD4B25","#6D283F","#B75227","#FFF9F1","#FFEBDC",13},
+    {"#AD3B65","#55274B","#AD4861","#FFF8FA","#FCE9EF",15},
+    {"#515BC0","#15183A","#364D88","#F5F6FC","#E7EBFA",9},
+    {"#087780","#0A1C32","#105364","#F2F8F9","#DCECF1",6},
+    {"#A2551E","#40232B","#985426","#FBF6EF","#F6E8D6",5},
+    {"#237460","#183D45","#397664","#F5FAF6","#E2F0EB",13},
+    {"#704CAA","#231B4B","#52458E","#FAF7FD","#F0E9FC",16}
 };
+static_assert(sizeof(presets)/sizeof(Style)==Theme::presetCount);
 Theme::Options active;
 const Style &preset() { return presets[active.preset]; }
 QColor mix(const QColor &a, const QColor &b, int percent)
@@ -66,13 +76,24 @@ QString mapped(QString source)
 
 Theme::Options Theme::current() { return active; }
 int Theme::corners() { return active.radius < 0 ? preset().radius : active.radius; }
-QColor Theme::swatch(int i,bool top) { return top ? presets[qBound(0,i,3)].left : presets[qBound(0,i,3)].accent; }
+QColor Theme::swatch(int i,bool top) { return top ? presets[qBound(0,i,presetCount-1)].left : presets[qBound(0,i,presetCount-1)].accent; }
 QString Theme::presetName(int i)
 {
     const QStringList names{QCoreApplication::translate("CloudClean","云净伙伴"),
         QCoreApplication::translate("CloudClean","云朵红"), QCoreApplication::translate("CloudClean","薄荷工作台"),
-        QCoreApplication::translate("CloudClean","星夜紫")};
+        QCoreApplication::translate("CloudClean","星夜紫"),
+        QCoreApplication::translate("CloudClean","晴海扬帆"), QCoreApplication::translate("CloudClean","落日灯塔"),
+        QCoreApplication::translate("CloudClean","樱风忍里"), QCoreApplication::translate("CloudClean","月下疾影"),
+        QCoreApplication::translate("CloudClean","悬城信标"), QCoreApplication::translate("CloudClean","赤沙车队"),
+        QCoreApplication::translate("CloudClean","青岚洞府"), QCoreApplication::translate("CloudClean","月照莲池")};
     return names.value(i);
+}
+QString Theme::series(int i)
+{
+    const QStringList names{QCoreApplication::translate("CloudClean","海上冒险"),
+        QCoreApplication::translate("CloudClean","忍者物语"), QCoreApplication::translate("CloudClean","废土科幻"),
+        QCoreApplication::translate("CloudClean","山海修仙")};
+    return i < traditionalCount ? QString() : names.value((i-traditionalCount)/2);
 }
 QColor Theme::header(bool right)
 {
@@ -149,7 +170,7 @@ void Theme::labelIcon(QLabel *label,const QString &name,int size,const QColor &b
 void Theme::apply(const Options &options)
 {
     active=options;
-    active.preset=qBound(0,active.preset,3);
+    active.preset=qBound(0,active.preset,presetCount-1);
     active.radius=qBound(-1,active.radius,16);
     QPalette pal = qApp->style()->standardPalette();
     pal.setColor(QPalette::Window,canvas());
@@ -166,36 +187,60 @@ void Theme::apply(const Options &options)
         const auto source = w->property("themeSource");
         if (source.isValid()) w->setStyleSheet(mapped(source.toString()));
         if (auto *nav=qobject_cast<QPushButton *>(w); nav && nav->property("navIcon").isValid())
-            nav->setIcon(IconProvider::dualIcon(nav->property("navIcon").toString(),18,color("#5A5A5F"),primary()));
+            nav->setIcon(IconProvider::dualIcon(nav->property("navIcon").toString(),18,color("#5A5A5F"),active.preset==0 ? QColor(Qt::white) : primary()));
         if (auto *label=qobject_cast<QLabel *>(w); label && label->property("themeGlyph").isValid())
             label->setPixmap(IconProvider::pixmap(label->property("themeGlyph").toString(),
                 label->property("themeSize").toInt(),ink(label->property("themeTint").value<QColor>())));
-        if (w->property("buddy").toBool()) w->setVisible(active.preset==0);
+        if (w->property("themeCanvas").toBool())
+            w->setProperty("sceneState",active.preset*2+int(active.motion));
+        if (w->property("themeGap").toBool()) w->setVisible(active.preset!=0 && !dynamic());
+        if (w->objectName()=="summaryCard" && w->property("illustrated").toBool())
+            w->setFixedHeight(dynamic() ? 142 : (active.preset==0 ? 102 : 86));
         w->update();
     }
 }
-void Theme::load(const QString &file)
+// 每种模式单独保存配色。旧版共用的配置只迁移到原来选中的模式。
+Theme::Options Theme::profile(const QString &file,bool dark)
 {
     QSettings p(file,QSettings::IniFormat);
-    Options opts;
-    opts.preset=p.value("theme/preset",0).toInt();
-    opts.dark=p.value("theme/dark",false).toBool();
-    opts.accent=QColor(p.value("theme/accent").toString());
-    opts.header=QColor(p.value("theme/header").toString());
-    opts.radius=p.value("theme/radius",-1).toInt();
-    apply(opts);
+    Options o;
+    o.dark=dark;
+    o.motion=p.value("theme/motion",true).toBool();
+    o.preset=dark ? 3 : 0;
+    QString key=dark ? "theme/night/" : "theme/day/";
+    if (!p.contains(key+"preset")) {
+        if (p.contains("theme/day/preset") || p.contains("theme/night/preset")
+            || p.value("theme/dark",false).toBool()!=dark) return o;
+        key="theme/";
+    }
+    const int id=p.value(key+"preset",o.preset).toInt();
+    if (id>=0 && id<presetCount) o.preset=id;
+    o.accent=QColor(p.value(key+"accent").toString());
+    o.header=QColor(p.value(key+"header").toString());
+    o.radius=qBound(-1,p.value(key+"radius",-1).toInt(),16);
+    return o;
+}
+void Theme::load(const QString &file)
+{
+    apply(profile(file,QSettings(file,QSettings::IniFormat).value("theme/dark",false).toBool()));
+}
+void Theme::storeProfile(const QString &file,const Options &o)
+{
+    QSettings p(file,QSettings::IniFormat);
+    p.beginGroup(o.dark ? "theme/night" : "theme/day");
+    p.setValue("preset",o.preset);
+    p.setValue("accent",o.accent.isValid()?o.accent.name():QString());
+    p.setValue("header",o.header.isValid()?o.header.name():QString());
+    p.setValue("radius",o.radius);
 }
 void Theme::save(const QString &file,const Options &o)
 {
     QSettings p(file,QSettings::IniFormat);
-    p.setValue("theme/preset",o.preset);
     p.setValue("theme/dark",o.dark);
-    p.setValue("theme/accent",o.accent.isValid()?o.accent.name():QString());
-    p.setValue("theme/header",o.header.isValid()?o.header.name():QString());
-    p.setValue("theme/radius",o.radius);
+    p.setValue("theme/motion",o.motion);
+    storeProfile(file,o);
     apply(o);
 }
-
 
 QString Theme::styleSheet()
 {
@@ -491,5 +536,16 @@ QTabWidget::pane {border:1px solid #EDEDEF;}
 QPushButton#themeToggle { border:1px solid #E4E4E7; border-radius:9px; padding:6px 10px; background:#FFFFFF; color:#333333; }
 QPushButton#themeToggle:hover { border-color:#EC4141; color:#EC4141; }
 )QSS");
+    if (active.preset == 0) {
+        sheet += QStringLiteral(R"QSS(
+QPushButton[navButton="true"]:checked {
+    background: %BUTTON%; color: white;
+}
+QPushButton#themeToggle { background: #FFFFFF; border-radius: 9px; color: #EC4141; font-weight: 600; }
+QPushButton#pillPrimary { border-bottom: 3px solid #D7353D; }
+QPushButton#pillPrimary:pressed { border-bottom: 0px; padding-top: 3px; }
+QFrame#diskCard { border: 1px solid #FFE2E2; }
+)QSS");
+    }
     return mapped(sheet);
 }

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>云净清理 · 动态主题预览</title>
+<style>
+*{box-sizing:border-box}body{background:#0d1527;color:#f8fbff;font:15px "Microsoft YaHei UI",sans-serif;margin:0}
+main{max-width:1220px;padding:22px 28px;margin:auto}
+header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2{margin:0;font-size:23px;letter-spacing:.02em}h2{font-size:18px}small{font-size:13px;color:#a6b9d3}
+header{margin-bottom:18px}nav{justify-content:flex-start}
+button{font:inherit;color:inherit;background:#1c293e;border:1px solid #39465e;border-radius:11px;padding:8px 15px;cursor:pointer}
+button:hover{background:#293c5a}button:focus-visible{outline:3px solid #ffdb80}
+section{display:grid;grid-template-columns:2.3fr 1fr;gap:20px}
+figure{margin:0}#land{position:relative;border-radius:18px;overflow:hidden;aspect-ratio:2.5;background-color:#152039}
+#land img,canvas{width:100%;height:100%;position:absolute;inset:0}
+.row{margin:15px 0}#choices{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:start}
+#choices button{overflow:hidden;padding:0;position:relative;min-height:91px;border:2px solid transparent;background-size:cover;background-position:center}
+#choices span{display:block;text-align:left;position:absolute;inset:auto 0 0;padding:22px 8px 8px;background:linear-gradient(transparent,#071328e8);font-weight:600;font-size:14px}
+#choices button[aria-pressed=true]{border-color:#ffda79;box-shadow:0 0 0 2px #8c6c22}
+#keep[aria-pressed=true]{color:#ffdc90;border-color:currentColor}
+#desktop{display:block;max-width:100%;max-height:60vh;border-radius:10px;margin:12px auto}
+footer{margin:14px 0;color:#ffda79;border-top:1px solid #36435c;padding:16px 0}summary{cursor:pointer;color:#a9dbee}
+@media(max-width:840px){section{display:flex;flex-direction:column}main{padding:16px}#choices{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}}
+</style>
+<main>
+<header><div><small>CLOUDCLEAN　/　WINDOWS</small><h1>动态主题预览</h1></div>
+<nav><button id="previous">← 上一套</button><button id="pause">暂停</button><button id="next">下一套 →</button></nav></header>
+<section><figure><div id="land"><img alt="动态主题原画" id="art"><canvas width="480" height="192"></canvas></div>
+<div class="row"><h2 id="caption"></h2><button id="keep">☆ 加入备选</button></div>
+<details><summary>查看软件实机截图</summary><img id="desktop" alt="云净清理测试窗口"></details></figure>
+<div id="choices"></div></section>
+<footer><span id="list"></span><small>用 ← → 切换场景，空格键暂停。备选仅在本页保留。</small></footer>
+</main>
+<script>
+const scenes=/*SCENES*/;
+const el=id=>document.getElementById(id),ctx=document.querySelector("canvas").getContext("2d");
+const buttons=[], favorites=new Set();
+let active=0,playing=!matchMedia("(prefers-reduced-motion: reduce)").matches;
+let frame=0, sheet, previousTick=0;
+function draw(){
+    if (!sheet.complete || !sheet.naturalWidth) return;
+    ctx.clearRect(0,0,480,192);
+    ctx.drawImage(sheet,frame%12*480,Math.floor(frame/12)*192,480,192,0,0,480,192);
+}
+function tick(now){
+    if(playing && now-previousTick>=1000/12){
+        previousTick=now;
+        frame=(frame+1)%72; draw();
+    }
+    if(playing)requestAnimationFrame(tick);
+}
+function selection(){
+    el("keep").setAttribute("aria-pressed",favorites.has(active));
+    el("keep").textContent=favorites.has(active)?"★ 已选中":"☆ 加入备选";
+    el("list").textContent=favorites.size?"已选　"+[...favorites].map(i=>(i+1)+" "+scenes[i].name).join("　"):"选择喜欢的主题，记下编号即可";
+}
+function show(n){
+    active=(n+8)%8; frame=0;
+    const s=scenes[active];
+    el("art").src=s.photo; el("desktop").src=s.app;
+    el("caption").textContent="0"+(active+1)+"　"+s.name+"　·　"+s.group;
+    ctx.clearRect(0,0,480,192);
+    sheet=new Image();sheet.onload=draw;sheet.src=s.sheet;
+    buttons.forEach((b,i)=>b.setAttribute("aria-pressed",i===active));selection();
+}
+scenes.forEach((s,i)=>{
+    const b=document.createElement("button");
+    b.style.backgroundImage="url("+s.photo+")";
+    const label=document.createElement("span");
+    label.textContent="0"+(i+1)+"　"+s.name; b.append(label);
+    b.onclick=()=>show(i);buttons.push(b);el("choices").append(b);
+});
+el("previous").onclick=()=>show(active-1);
+el("next").onclick=()=>show(active+1);
+el("keep").onclick=()=>{if(favorites.has(active))favorites.delete(active);else favorites.add(active);selection()};
+function play(){el("pause").textContent=playing?"暂停":"播放";if(playing)requestAnimationFrame(tick)}
+el("pause").onclick=()=>{playing=!playing;play()};
+document.onkeydown=e=>{
+ if (e.key==="ArrowLeft")show(active-1);
+ else if(e.key==="ArrowRight")show(active+1);
+ else if(e.key===" ")el("pause").click();
+ else return;
+ e.preventDefault();
+};
+show(0);play();
+</script>
+</html>

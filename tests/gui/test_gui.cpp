@@ -55,6 +55,8 @@
 #include "ui/RegistryPage.h"
 #include "ui/widgets/CheckDelegate.h"
 #include "app/Sidebar.h"
+#include <QPainter>
+#include "ui/widgets/ThemeCanvas.h"
 #include <QTreeWidgetItemIterator>
 #include "ui/widgets/MessageDialog.h"
 
@@ -280,6 +282,95 @@ int main(int argc, char *argv[])
         check(!QSettings(configFile,QSettings::IniFormat).value("updates/startup",true).toBool(),QStringLiteral("关闭自动更新检查并保存"));
         startup->click();
     }
+    // 先验证出厂状态，再用真实对话框切换主题，不重建页面。
+    check(Theme::current().preset==0 && !Theme::current().dark,QStringLiteral("默认浅色 A"));
+    {
+        AppearanceDialog dialog(configFile,&window);
+        auto *toggle=dialog.findChild<QCheckBox *>("darkMode");
+        toggle->click();
+        check(Theme::current().dark && Theme::current().preset==3,QStringLiteral("默认深色 D"));
+        toggle->click();
+        check(!Theme::current().dark && Theme::current().preset==0,QStringLiteral("浅色和深色各自记忆"));
+        dialog.reject();
+    }
+    if (capture) QDir().mkpath("build/gallery15");
+    {
+        auto *buddy=window.findChild<ThemeCanvas *>("buddy");
+        const auto before=buddy->grab().toImage();
+        QTest::mouseClick(buddy,Qt::LeftButton);
+        QTest::qWait(200);
+        check(buddy->isVisible() && before!=buddy->grab().toImage(),QStringLiteral("A 方案互动小伙伴响应点击"));
+    }
+    for(int i=4;i<Theme::presetCount;++i){
+        const auto id=QString::number(i);
+        AppearanceDialog dialog(configFile,&window);
+        dialog.show();
+        auto *tabs=dialog.findChild<QTabWidget *>("themeTabs");
+        auto *toggle=dialog.findChild<QCheckBox *>("darkMode");
+        if (i%2) toggle->click();
+        tabs->setCurrentIndex(1);
+        dialog.findChild<QPushButton *>("preset"+id)->click();
+        auto *preview=dialog.findChild<ThemeCanvas *>("scenePreview");
+        QTest::qWait(110);
+        const auto first=preview->grab().toImage();
+        QTest::qWait(120);
+        check(Theme::current().preset==i && !ThemeCanvas::background(i).isNull() &&
+              preview->isVisible() && first!=preview->grab().toImage(),
+              QStringLiteral("动态主题资源可用，画面随时间变化 %1").arg(i));
+        if (capture) {
+            constexpr quint64 gb=1ULL<<30;
+            window.findChild<Sidebar *>()->setDiskUsage({500*gb,180*gb,320*gb,64.0});
+            window.grab().save("build/gallery15/window-"+id+".jpg","JPEG",90);
+            if(i==4 || i==7) dialog.grab().save("build/gallery15/picker-"+id+".png");
+            // 只导出实际 Qt 动效的透明图层，预览页复用原始插画。
+            QImage sheet(480*12,192*6,QImage::Format_ARGB32_Premultiplied);
+            sheet.fill(Qt::transparent);
+            QPainter painter(&sheet);
+            painter.setRenderHint(QPainter::Antialiasing);
+            for(int frame=0;frame<72;++frame) {
+                painter.save();
+                painter.translate(frame%12*480,frame/12*192);
+                painter.setClipRect(0,0,480,192);
+                ThemeCanvas::motion(painter,i,480,192,frame/12.);
+                painter.restore();
+            }
+            painter.end();
+            sheet.save("build/gallery15/motion-"+id+".png");
+        }
+        auto *motion=dialog.findChild<QCheckBox *>("motionEnabled");
+        motion->click();
+        const auto still=preview->grab().toImage();
+        if (i==7) {
+            window.resize(1120,720);
+            QTest::qWait(100);
+            check(window.width()==1120 && window.height()==720 &&
+                  window.findChild<ThemeCanvas *>("summaryView")->width()>60 &&
+                  window.findChild<ThemeCanvas *>("sidebarView")->height()>0,
+                  QStringLiteral("最小窗口保留动态场景和操作区"));
+            if (capture) window.grab().save("build/gallery15/small.png");
+            window.resize(1280,820);
+        }
+        QTest::qWait(100);
+        check(!Theme::current().motion && still==preview->grab().toImage(),
+              QStringLiteral("关闭动效后画面静止 %1").arg(i));
+        dialog.reject();
+    }
+    {
+        AppearanceDialog dialog(configFile,&window);
+        dialog.findChild<QTabWidget *>("themeTabs")->setCurrentIndex(1);
+        dialog.findChild<QPushButton *>("preset8")->click();
+        dialog.findChild<QCheckBox *>("motionEnabled")->click();
+        dialog.findChild<QCheckBox *>("darkMode")->click();
+        dialog.findChild<QPushButton *>("preset2")->click();
+        dialog.accept();
+        Theme::load(configFile);
+        check(Theme::current().preset==2 && !Theme::current().motion &&
+              Theme::profile(configFile,false).preset==8,QStringLiteral("两种模式预设与动效开关持久化"));
+        Theme::Options night;
+        night.dark=true; night.preset=3;
+        Theme::storeProfile(configFile,night);
+        Theme::save(configFile,{});
+    }
     for (int i=0;i<4;i++) {
         AppearanceDialog dialog(configFile,&window);
         dialog.show();
@@ -307,6 +398,9 @@ int main(int argc, char *argv[])
     check(Theme::current().accent==custom.accent && Theme::corners()==4,QStringLiteral("自定义强调色与圆角保存"));
     {
         AppearanceDialog dialog(configFile,&window);
+        dialog.findChild<QTabWidget *>("themeTabs")->setCurrentIndex(1);
+        dialog.findChild<QTabWidget *>("themeTabs")->setCurrentIndex(0);
+        check(Theme::current().header==custom.header && Theme::corners()==4,QStringLiteral("跨主题分栏预览保留草稿"));
         dialog.findChild<QPushButton *>("preset1")->click();
         dialog.reject();
         check(Theme::current().header==custom.header && Theme::corners()==4,QStringLiteral("取消预览恢复原自定义配色"));
@@ -795,6 +889,12 @@ int main(int argc, char *argv[])
             && QSettings(config.appDataDir + "/settings.ini", QSettings::IniFormat).value("language") == "en",
             QStringLiteral("英文翻译资源生效并保存语言偏好"));
         waitFor([&] { return !window.findChild<CleanPage *>()->isBusy(); }, 4000);
+        {
+            AppearanceDialog dialog(configFile,&window);
+            auto *tabs=dialog.findChild<QTabWidget *>("themeTabs");
+            check(tabs->tabText(0)=="Traditional themes" && tabs->tabText(1)=="Dynamic themes"
+                  && Theme::presetName(7)=="Moonlit Dash",QStringLiteral("动态和传统主题标签英文切换"));
+        }
         auto *englishModes = window.findChild<QComboBox *>("uninstallMode");
         check(englishModes && englishModes->itemText(1) == "Quiet uninstall"
               && window.findChild<QTabWidget *>("diskTabs")->tabText(1) == "Disk usage and treemap"

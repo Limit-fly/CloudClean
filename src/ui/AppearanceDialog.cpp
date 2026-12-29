@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "ui/AppearanceDialog.h"
 #include "app/Theme.h"
+#include "ui/widgets/ThemeCanvas.h"
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QCoreApplication>
-#include <QHBoxLayout>
+#include <QGridLayout>
 #include <QLabel>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
 #include <QSlider>
+#include <QTabWidget>
 #include <QVBoxLayout>
+#include <QImageReader>
+#include <QPixmapCache>
 
 namespace {
 QIcon sample(const QColor &color)
@@ -18,46 +24,137 @@ QIcon sample(const QColor &color)
     swatch.fill(color);
     return QIcon(swatch);
 }
+
+// 卡片独立绘制预设色，避免当前预览主题覆盖其他选项的颜色。
+class PresetButton final : public QPushButton {
+    int id;
+    QPixmap scene;
+public:
+    explicit PresetButton(int index) : QPushButton(Theme::presetName(index)),id(index)
+    {
+        const auto cacheKey="scene-thumb-"+QString::number(id);
+        if (id>=Theme::traditionalCount && !QPixmapCache::find(cacheKey,&scene)) {
+            // 缩略图按所需尺寸解码，打开设置时无需同时载入八张大图。
+            QImageReader reader(":/brand/scenes/"+QString::number(id)+".jpg");
+            reader.setScaledSize(reader.size().scaled(360,180,Qt::KeepAspectRatio));
+            scene=QPixmap::fromImage(reader.read());
+            if (!scene.isNull()) QPixmapCache::insert(cacheKey,scene);
+        }
+        setObjectName("preset"+QString::number(id));
+        setCheckable(true);
+        setMinimumSize(153,scene.isNull()?100:72);
+        setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
+        setCursor(Qt::PointingHandCursor);
+        setAccessibleName(Theme::series(id)+" "+text());
+    }
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHints(QPainter::Antialiasing|QPainter::SmoothPixmapTransform);
+        QRectF box=QRectF(rect()).adjusted(3,3,-3,-3);
+        QPainterPath clip;
+        clip.addRoundedRect(box,11,11);
+        p.setClipPath(clip);
+        QLinearGradient g(0,0,width(),height());
+        g.setColorAt(0,Theme::swatch(id,true));
+        g.setColorAt(1,Theme::swatch(id,false));
+        p.fillRect(box,g);
+        if(!scene.isNull()) {
+            p.drawPixmap(box,scene,scene.rect());
+            QLinearGradient dim(0,0,0,height());
+            dim.setColorAt(0,QColor(12,21,49,3));
+            dim.setColorAt(1,QColor(10,14,35,229));
+            p.fillRect(box,dim);
+        }
+        const auto content=box.adjusted(10,0,-6,-8);
+        p.setPen(Qt::white);
+        QFont font=p.font(); font.setPixelSize(11); p.setFont(font);
+        if (scene.isNull()) {
+            p.setPen(QColor(255,255,255,72));
+            font.setBold(true); font.setPixelSize(52); p.setFont(font);
+            p.drawText(content,Qt::AlignRight|Qt::AlignVCenter,QString(QChar('A'+id)));
+        } else {
+            p.drawText(content.adjusted(0,0,0,-19),Qt::AlignLeft|Qt::AlignBottom,Theme::series(id));
+        }
+        p.setPen(Qt::white);
+        font.setPixelSize(14); font.setBold(true); p.setFont(font);
+        p.drawText(content,Qt::AlignLeft|Qt::AlignBottom,text());
+        if (isChecked()) {
+            p.setPen(Qt::NoPen); p.setBrush("#FFCF63");
+            p.drawEllipse(QPointF(width()-20,19),10,10);
+            p.setPen(QPen(QColor("#202846"),2.1,Qt::SolidLine,Qt::RoundCap));
+            p.drawPolyline(QPolygonF{{width()-24.,19},{width()-21.,22},{width()-16.,16}});
+        }
+        if (isChecked() || underMouse() || hasFocus()) {
+            p.setClipping(false);
+            p.setPen(QPen(isChecked()?QColor("#FFBD46"):Theme::primary(),isChecked()?3:1.5));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(box,11,11);
+        }
+    }
+};
 }
 
-AppearanceDialog::AppearanceDialog(const QString &settings, QWidget *parent) : QDialog(parent)
+AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QDialog(parent)
 {
     setWindowTitle(QCoreApplication::translate("CloudClean","外观设置"));
-    setMinimumWidth(640);
+    setMinimumWidth(752);
+    const auto initial = Theme::current();
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(26,24,26,24);
-    layout->setSpacing(20);
+    layout->setContentsMargins(22,18,22,18);
+    layout->setSpacing(14);
     auto *top = new QHBoxLayout;
     auto *title = new QLabel(QCoreApplication::translate("CloudClean","选择界面主题"));
     Theme::set(title,"font-size:21px;font-weight:700;");
     top->addWidget(title);
     top->addStretch();
+    auto *motion = new QCheckBox(QCoreApplication::translate("CloudClean","开启动效"));
+    motion->setObjectName("motionEnabled");
+    motion->setChecked(initial.motion);
+    top->addWidget(motion);
+    top->addSpacing(16);
     auto *dark = new QCheckBox(QCoreApplication::translate("CloudClean","深色模式"));
     dark->setObjectName("darkMode");
-    const auto initial = Theme::current();
     dark->setChecked(initial.dark);
     top->addWidget(dark);
     layout->addLayout(top);
-
-    auto *tiles = new QHBoxLayout;
+    auto *tabs=new QTabWidget;
+    tabs->setObjectName("themeTabs");
+    auto *classic=new QWidget;
+    auto *live=new QWidget;
+    tabs->addTab(classic,QCoreApplication::translate("CloudClean","传统主题"));
+    tabs->addTab(live,QCoreApplication::translate("CloudClean","动态主题"));
+    tabs->setCurrentIndex(Theme::dynamic()?1:0);
+    layout->addWidget(tabs);
+    auto *standard=new QVBoxLayout(classic);
+    auto *tiles=new QHBoxLayout;
+    auto *animation=new QVBoxLayout(live);
+    auto *preview=new ThemeCanvas(ThemeCanvas::Preview,live);
+    preview->setObjectName("scenePreview");
+    preview->setFixedHeight(185);
+    animation->addWidget(preview);
+    auto *grid=new QGridLayout;
+    animation->addLayout(grid);
     auto *group = new QButtonGroup(this);
-    for (int i=0;i<4;++i) {
-        auto *tile = new QPushButton(Theme::presetName(i));
-        tile->setObjectName("preset"+QString::number(i));
-        tile->setCheckable(true);
-        tile->setChecked(initial.preset==i);
-        tile->setMinimumHeight(65);
-        tile->setCursor(Qt::PointingHandCursor);
-        // 静态色板不跟随预览色变化。
-        tile->setStyleSheet(QStringLiteral(
-            "QPushButton{border:3px solid transparent; border-radius:12px; color:white;"
-            "font-weight:600; padding:8px; background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 %1,stop:1 %2);}"
-            "QPushButton:checked{border:3px solid #F8BB4D;}").arg(Theme::swatch(i,true).name(),Theme::swatch(i,false).name()));
+    for (int i=0;i<Theme::presetCount;++i) {
+        auto *tile=new PresetButton(i);
         group->addButton(tile,i);
-        tiles->addWidget(tile,1);
+        tile->setChecked(initial.preset==i);
+        if(i<Theme::traditionalCount) tiles->addWidget(tile,1);
+        else grid->addWidget(tile,(i-4)/4,i%4);
     }
-    layout->addLayout(tiles);
-
+    standard->addLayout(tiles);
+    auto *helper=new QLabel(QCoreApplication::translate("CloudClean","浅色和深色分别记住上次选择。首次使用浅色为云净伙伴，深色为星夜紫。"));
+    helper->setWordWrap(true);
+    helper->setAlignment(Qt::AlignCenter);
+    Theme::set(helper,"color: #7A7A7E; padding: 8px;");
+    standard->addWidget(helper);
+    auto *sky=new ThemeCanvas(ThemeCanvas::Preview,classic);
+    sky->setObjectName("classicPreview");
+    sky->setMinimumHeight(110);
+    sky->setMaximumHeight(158);
+    standard->setStretch(2,1);
+    standard->addWidget(sky);
     auto *colors = new QHBoxLayout;
     auto *accent = new QPushButton(QCoreApplication::translate("CloudClean","强调色"));
     auto *header = new QPushButton(QCoreApplication::translate("CloudClean","顶栏颜色"));
@@ -99,16 +196,52 @@ AppearanceDialog::AppearanceDialog(const QString &settings, QWidget *parent) : Q
         value->setText(QString::number(radius->value())+" px");
     };
     sync();
-    auto select = [=](int i) {
-        Theme::Options o;
-        o.preset=i; o.dark=dark->isChecked();
-        Theme::apply(o);
+    // 深浅各自维护草稿。只在点“应用主题”时写入，切换标签和预览均可撤销。
+    m_modes[0]=Theme::profile(settings,false);
+    m_modes[1]=Theme::profile(settings,true);
+    m_modes[initial.dark]=initial;
+    for (int i=0;i<2;++i) {
+        m_tabs[i][0].dark=m_tabs[i][1].dark=bool(i);
+        m_tabs[i][0].preset=i?3:0;
+        m_tabs[i][1].preset=i?7:4;
+        m_tabs[i][m_modes[i].preset>=Theme::traditionalCount]=m_modes[i];
+    }
+    auto syncUi=[=] {
+        const auto o=Theme::current();
+        group->button(o.preset)->setChecked(true);
+        QSignalBlocker block(tabs);
+        tabs->setCurrentIndex(Theme::dynamic()?1:0);
         sync();
     };
+    auto select = [=](int i) {
+        Theme::Options o;
+        o.preset=i;
+        o.dark=dark->isChecked();
+        o.motion=motion->isChecked();
+        m_tabs[o.dark][i>=Theme::traditionalCount]=o;
+        Theme::apply(o);
+        syncUi();
+    };
     connect(group,&QButtonGroup::idClicked,this,select);
+    connect(tabs,&QTabWidget::currentChanged,this,[=](int tab){
+        const auto old=Theme::current();
+        m_tabs[old.dark][Theme::dynamic()]=old;
+        auto next=m_tabs[old.dark][tab];
+        next.motion=motion->isChecked();
+        Theme::apply(next);
+        syncUi();
+    });
     connect(reset,&QPushButton::clicked,this,[=]{ select(group->checkedId()); });
-    connect(dark,&QCheckBox::toggled,this,[](bool checked) {
-        auto o=Theme::current(); o.dark=checked; Theme::apply(o);
+    connect(dark,&QCheckBox::toggled,this,[=](bool checked) {
+        m_modes[!checked]=Theme::current();
+        m_tabs[!checked][Theme::dynamic()]=m_modes[!checked];
+        auto o=m_modes[checked];
+        o.motion=motion->isChecked();
+        Theme::apply(o);
+        syncUi();
+    });
+    connect(motion,&QCheckBox::toggled,this,[](bool enabled) {
+        auto o=Theme::current(); o.motion=enabled; Theme::apply(o);
     });
     connect(radius,&QSlider::valueChanged,this,[=](int r) {
         auto o=Theme::current(); o.radius=r; Theme::apply(o); sync();
@@ -123,5 +256,9 @@ AppearanceDialog::AppearanceDialog(const QString &settings, QWidget *parent) : Q
     connect(cancel,&QPushButton::clicked,this,&QDialog::reject);
     connect(save,&QPushButton::clicked,this,&QDialog::accept);
     connect(this,&QDialog::rejected,this,[=]{ Theme::apply(initial); });
-    connect(this,&QDialog::accepted,this,[=]{ Theme::save(settings,Theme::current()); });
+    connect(this,&QDialog::accepted,this,[=]{
+        const auto o=Theme::current();
+        Theme::storeProfile(settings,m_modes[!o.dark]);
+        Theme::save(settings,o);
+    });
 }

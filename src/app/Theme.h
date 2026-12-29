@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QIcon>
 #include <QString>
 
 /**
@@ -9,17 +10,23 @@
  */
 class QWidget;
 class QLabel;
-#include <QIcon>
 
 namespace Theme {
 
 struct Options {
     int preset = 0;
     bool dark = false;
+    bool motion = true;
     QColor accent, header; // 无效值表示沿用预设
     int radius = -1;
 };
+inline constexpr int traditionalCount = 4;
+inline constexpr int presetCount = 12;
 Options current();
+Options profile(const QString &file, bool dark);
+void storeProfile(const QString &file, const Options &options);
+inline bool dynamic() { return current().preset >= traditionalCount; }
+QString series(int index);
 void load(const QString &settings);
 void save(const QString &settings, const Options &options);
 void apply(const Options &options);

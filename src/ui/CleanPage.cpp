@@ -1,3 +1,4 @@
+#include "ui/widgets/ThemeCanvas.h"
 #include <QCoreApplication>
 #include "ui/CleanPage.h"
 #include <QDesktopServices>
@@ -133,7 +134,8 @@ void CleanPage::buildUi()
     // ---------------- 汇总卡片 ----------------
     auto *summaryCard = new QFrame(this);
     summaryCard->setObjectName(QStringLiteral("summaryCard"));
-    summaryCard->setFixedHeight(86);
+    summaryCard->setProperty("illustrated",true);
+    summaryCard->setFixedHeight(Theme::dynamic()?142:(Theme::current().preset==0?102:86));
     Theme::set(summaryCard,QStringLiteral(
         "QFrame#summaryCard { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #FFF3F3, stop:0.55 #FFF8F8, stop:1 #FFFFFF);"
         " border: 1px solid #FFE0E0; border-radius: 14px; }"
@@ -142,21 +144,29 @@ void CleanPage::buildUi()
     summaryLayout->setContentsMargins(24, 12, 16, 12);
     summaryLayout->setSpacing(8);
 
-    auto *buddy = new QLabel(summaryCard);
-    buddy->setProperty("buddy",true);
-    buddy->setPixmap(QIcon(":/brand/cloudclean.ico").pixmap(62,62));
-    buddy->setVisible(Theme::current().preset == 0);
+    auto *buddy = new ThemeCanvas(ThemeCanvas::Mascot,summaryCard);
+    buddy->setObjectName("buddy");
     summaryLayout->addWidget(buddy);
+    connect(this,&CleanPage::cleanCompleted,buddy,&ThemeCanvas::celebrate);
     auto *summaryLeft = new QVBoxLayout();
     summaryLeft->setSpacing(0);
     m_selectedSizeLabel = new QLabel(QStringLiteral("—"), summaryCard);
     Theme::set(m_selectedSizeLabel,QStringLiteral("color: #EC4141; font-size: 28px; font-weight: 700;"));
     m_captionLabel = new QLabel(QCoreApplication::translate("CloudClean", "正在准备扫描…"), summaryCard);
     Theme::set(m_captionLabel,QStringLiteral("color: #8A8A8E; font-size: 12px;"));
+    summaryLeft->addStretch(1);
     summaryLeft->addWidget(m_selectedSizeLabel);
+    summaryLeft->addSpacing(4);
     summaryLeft->addWidget(m_captionLabel);
+    summaryLeft->addStretch(1);
     summaryLayout->addLayout(summaryLeft);
-    summaryLayout->addStretch(1);
+    auto *art = new ThemeCanvas(ThemeCanvas::Summary,summaryCard);
+    art->setObjectName("summaryView");
+    summaryLayout->addWidget(art,10);
+    auto *gap = new QWidget(summaryCard);
+    gap->setProperty("themeGap",true);
+    gap->setVisible(Theme::current().preset!=0 && !Theme::dynamic());
+    summaryLayout->addWidget(gap,1);
 
     auto makeLink = [summaryCard](const QString &text) {
         auto *button = new QPushButton(text, summaryCard);
