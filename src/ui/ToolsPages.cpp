@@ -1,0 +1,407 @@
+#include <QCoreApplication>
+#include "ui/ToolsPages.h"
+#include "ui/DiskUsageView.h"
+#include "ui/RemovalDialog.h"
+#include <QCheckBox>
+#include <QComboBox>
+#include <QTabWidget>
+#include "core/Format.h"
+#include "ui/widgets/MessageDialog.h"
+#include <QtConcurrent/QtConcurrentRun>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <shlobj.h>
+#endif
+#include <QDesktopServices>
+#include <QDir>
+#include <QFileDialog>
+#include <QHeaderView>
+#include <QLabel>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QTimer>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+
+namespace {
+QPushButton *button(QHBoxLayout *bar, const QString &text, bool primary = false)
+{
+    auto *b = new QPushButton(text);
+    b->setObjectName(primary ? "pillPrimary" : "pillGhost");
+    b->setCursor(Qt::PointingHandCursor);
+    bar->addWidget(b);
+    return b;
+}
+
+QHBoxLayout *header(QWidget *page, const QString &title, const QString &hint)
+{
+    page->setObjectName("pageRoot");
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(32, 24, 32, 20);
+    layout->setSpacing(14);
+    auto *heading = new QLabel(title);
+    heading->setStyleSheet("font-size:26px;font-weight:700");
+    layout->addWidget(heading);
+    auto *description = new QLabel(hint);
+    description->setWordWrap(true);
+    description->setStyleSheet("color:#717178");
+    layout->addWidget(description);
+    auto *bar = new QHBoxLayout;
+    bar->setSpacing(12);
+    layout->addLayout(bar);
+    return bar;
+}
+
+QTreeWidget *table(QWidget *page, QLabel *&summary, const QStringList &labels)
+{
+    summary = new QLabel;
+    summary->setTextFormat(Qt::PlainText);
+    summary->setStyleSheet("background:#FFF4F4;color:#AD343A;padding:12px;border-radius:9px");
+    summary->setWordWrap(true);
+    page->layout()->addWidget(summary);
+    auto *view = new QTreeWidget;
+    view->setRootIsDecorated(false);
+    view->setUniformRowHeights(true);
+    view->setHeaderLabels(labels);
+    view->setSelectionMode(QAbstractItemView::SingleSelection);
+    view->setStyleSheet("QTreeWidget{border:1px solid #ECECEF;border-radius:10px;background:white;}"
+                        "QTreeWidget::item{height:36px;padding:0 6px;}"
+                        "QTreeWidget::item:selected{background:#FFE9E9;color:#84282D;}"
+                        "QHeaderView::section{padding:9px;background:#F6F6F8;border:none;color:#55555A;}");
+    page->layout()->addWidget(view);
+    return view;
+}
+
+class SizeRow : public QTreeWidgetItem {
+public:
+    SizeRow(QTreeWidget *table, const QStringList &columns, int sizeColumn, quint64 bytes)
+        : QTreeWidgetItem(table, columns), column(sizeColumn)
+    {
+        setData(column, Qt::UserRole, bytes);
+        setText(column, bytes ? Format::bytes(bytes) : QStringLiteral("—"));
+        for (int i = 0; i < columnCount(); ++i) setToolTip(i, text(i).toHtmlEscaped());
+    }
+    bool operator<(const QTreeWidgetItem &other) const override
+    {
+        if (treeWidget()->sortColumn() == column)
+            return data(column, Qt::UserRole).toULongLong() < other.data(column, Qt::UserRole).toULongLong();
+        return QTreeWidgetItem::operator<(other);
+    }
+private:
+    int column;
+};
+
+void filterRows(QTreeWidget *table, const QString &text)
+{
+    for (int i = 0; i < table->topLevelItemCount(); ++i) {
+        auto *item = table->topLevelItem(i);
+        bool show = text.isEmpty();
+        for (int c = 0; !show && c < table->columnCount(); ++c)
+            show = item->text(c).contains(text, Qt::CaseInsensitive);
+        item->setHidden(!show);
+    }
+}
+}
+
+LargeFilesPage::LargeFilesPage(const AppConfig &config, QWidget *parent)
+    : QWidget(parent), m_path(config.env.root)
+{
+    auto *bar = header(this, QCoreApplication::translate("CloudClean", "大文件查找"),
+        QCoreApplication::translate("CloudClean", "按逻辑大小列出最大的 500 个文件。双击在资源管理器中定位，不会自动删除。"));
+    auto *path = new QLabel;
+    path->setTextFormat(Qt::PlainText);
+    path->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    path->setText(QDir::toNativeSeparators(m_path));
+    bar->addWidget(path, 1);
+    m_pick = button(bar, QCoreApplication::translate("CloudClean", "选择目录"));
+    m_pick->setEnabled(!config.sandbox);
+    connect(m_pick, &QPushButton::clicked, this, [this, path] {
+        const auto dir = QFileDialog::getExistingDirectory(this, QCoreApplication::translate("CloudClean", "选择目录"), m_path);
+        if (!dir.isEmpty()) {
+            m_path = dir;
+            path->setText(QDir::toNativeSeparators(dir));
+            path->setToolTip(path->text());
+            m_table->clear();
+            m_usage->setScan({});
+            m_summary->setText(QCoreApplication::translate("CloudClean", "选择最小文件大小，然后开始扫描"));
+        }
+    });
+    bar->addWidget(new QLabel(QCoreApplication::translate("CloudClean", "至少")));
+    m_threshold = new QSpinBox;
+    m_threshold->setRange(1, 1048576);
+    m_threshold->setValue(100);
+    m_threshold->setSuffix(" MB");
+    m_threshold->setMinimumHeight(34);
+    bar->addWidget(m_threshold);
+    m_locate = button(bar, QCoreApplication::translate("CloudClean", "定位文件"));
+    m_locate->setEnabled(false);
+    m_start = button(bar, QCoreApplication::translate("CloudClean", "开始扫描"), true);
+    m_start->setProperty("actionId", "largeScan");
+    m_table = table(this, m_summary, {QCoreApplication::translate("CloudClean", "文件名"), QCoreApplication::translate("CloudClean", "大小"), QCoreApplication::translate("CloudClean", "路径")});
+    layout()->removeWidget(m_table);
+    auto *tabs = new QTabWidget;
+    tabs->setObjectName("diskTabs");
+    tabs->addTab(m_table, QCoreApplication::translate("CloudClean", "大文件列表"));
+    m_usage = new DiskUsageView;
+    tabs->addTab(m_usage, QCoreApplication::translate("CloudClean", "磁盘占用与树状图"));
+    layout()->addWidget(tabs);
+    connect(tabs, &QTabWidget::currentChanged, this, [this](int i) { m_locate->setVisible(i == 0); });
+    m_table->setObjectName("largeFilesTable");
+    m_table->setColumnWidth(0, 260);
+    m_table->setColumnWidth(1, 130);
+    m_summary->setText(QCoreApplication::translate("CloudClean", "选择最小文件大小，然后开始扫描"));
+    connect(m_table, &QTreeWidget::itemSelectionChanged, this, [this] {
+        m_locate->setEnabled(!m_table->selectedItems().isEmpty());
+    });
+    connect(m_table, &QTreeWidget::itemDoubleClicked, this, &LargeFilesPage::locate);
+    connect(m_locate, &QPushButton::clicked, this, &LargeFilesPage::locate);
+    connect(m_start, &QPushButton::clicked, this, &LargeFilesPage::scan);
+    connect(&m_worker, &QFutureWatcher<DiskScan>::finished, this, &LargeFilesPage::display);
+}
+
+LargeFilesPage::~LargeFilesPage()
+{
+    m_cancel = true;
+    m_worker.waitForFinished();
+}
+
+void LargeFilesPage::scan()
+{
+    if (m_running) {
+        m_cancel = true;
+        m_start->setEnabled(false);
+        return;
+    }
+    m_running = true;
+    m_cancel = false;
+    m_usage->setScan({});
+    m_table->clear();
+    m_start->setText(QCoreApplication::translate("CloudClean", "停止扫描"));
+    m_summary->setText(QCoreApplication::translate("CloudClean", "扫描中…"));
+    m_pick->setProperty("available", m_pick->isEnabled());
+    m_pick->setEnabled(false);
+    m_threshold->setEnabled(false);
+    m_worker.setFuture(QtConcurrent::run([this, dir = m_path, mb = m_threshold->value()] {
+        return LargeFiles::scan(dir, quint64(mb) * 1024 * 1024, 500, m_cancel, [this](quint64 n) {
+            QMetaObject::invokeMethod(this, [this, n] {
+                if (m_running) m_summary->setText(QCoreApplication::translate("CloudClean", "已扫描 %1 个文件").arg(Format::count(n)));
+            }, Qt::QueuedConnection);
+        });
+    }));
+}
+
+void LargeFilesPage::display()
+{
+    m_running = false;
+    m_pick->setEnabled(m_pick->property("available").toBool());
+    m_threshold->setEnabled(true);
+    m_start->setEnabled(true);
+    m_start->setText(QCoreApplication::translate("CloudClean", "开始扫描"));
+    const auto result = m_worker.result();
+    m_usage->setScan(result);
+    m_table->setSortingEnabled(false);
+    for (const auto &file : result.largest)
+        new SizeRow(m_table, {QFileInfo(file.path).fileName(), {}, QDir::toNativeSeparators(file.path)}, 1, file.bytes);
+    m_table->setSortingEnabled(true);
+    m_table->sortItems(1, Qt::DescendingOrder);
+    filter(m_filter);
+    m_summary->setText((result.canceled ? QCoreApplication::translate("CloudClean", "已停止：") : QString())
+        + QCoreApplication::translate("CloudClean", "扫描 %1 个文件 · 符合 %2 个 · 列出 %3 个 · 跳过 %4 个链接或不可访问项")
+          .arg(Format::count(result.visited), Format::count(result.matched))
+          .arg(result.largest.size()).arg(result.skipped) + QCoreApplication::translate("CloudClean", " · 用时 %1 秒").arg(result.elapsedMs / 1000., 0, 'f', 2));
+}
+
+void LargeFilesPage::filter(const QString &text)
+{
+    m_filter = text.trimmed();
+    filterRows(m_table, m_filter);
+}
+
+void LargeFilesPage::locate()
+{
+    auto *row = m_table->currentItem();
+    if (!row || row->isHidden()) return;
+    const QString path = row->text(2);
+#ifdef Q_OS_WIN
+    // 直接把文件标识交给资源管理器，路径中的逗号等字符不会被解释为命令参数。
+    if (QFileInfo(path).isFile()) {
+        auto *id = ILCreateFromPathW(reinterpret_cast<LPCWSTR>(path.utf16()));
+        if (id) {
+            const HRESULT hr = SHOpenFolderAndSelectItems(id, 0, nullptr, 0);
+            ILFree(id);
+            if (SUCCEEDED(hr)) return;
+        }
+    }
+#endif
+    m_summary->setText(QCoreApplication::translate("CloudClean", "无法定位文件，请重新扫描"));
+}
+
+UninstallPage::UninstallPage(const AppConfig &config, QWidget *parent)
+    : QWidget(parent), m_session(config.sandbox), m_sandbox(config.sandbox)
+{
+    auto *bar = header(this, QCoreApplication::translate("CloudClean", "软件卸载"),
+        QCoreApplication::translate("CloudClean", "勾选桌面软件，逐个确认并运行其卸载程序。系统组件和更新不列出，灰色条目请使用 Windows 设置。"));
+    m_backupRoot = config.backupRoot;
+    auto *settings = button(bar, QCoreApplication::translate("CloudClean", "已安装的应用"));
+    settings->setEnabled(!m_sandbox);
+    connect(settings, &QPushButton::clicked, this, [] { QDesktopServices::openUrl(QUrl("ms-settings:appsfeatures")); });
+    bar->addStretch();
+    m_residue = new QCheckBox(QCoreApplication::translate("CloudClean", "卸载后检查残留"));
+    m_residue->setChecked(true);
+    bar->addWidget(m_residue);
+    m_mode = new QComboBox;
+    m_mode->setObjectName("uninstallMode");
+    m_mode->addItems({QCoreApplication::translate("CloudClean", "普通卸载"), QCoreApplication::translate("CloudClean", "静默卸载"), QCoreApplication::translate("CloudClean", "强制卸载")});
+    m_mode->setMinimumHeight(34);
+    m_mode->setEnabled(!m_sandbox);
+    m_residue->setEnabled(!m_sandbox);
+    bar->addWidget(m_mode);
+    m_refresh = button(bar, QCoreApplication::translate("CloudClean", "刷新"));
+    m_start = button(bar, QCoreApplication::translate("CloudClean", "卸载所选"), true);
+    m_table = table(this, m_summary, {QCoreApplication::translate("CloudClean", "软件名称"), QCoreApplication::translate("CloudClean", "版本"), QCoreApplication::translate("CloudClean", "发布者"),
+                                    QCoreApplication::translate("CloudClean", "估计大小"), QCoreApplication::translate("CloudClean", "范围")});
+    m_table->setObjectName("uninstallTable");
+    m_table->setColumnWidth(0, 300);
+    m_table->setColumnWidth(1, 120);
+    m_table->setColumnWidth(2, 190);
+    m_table->setColumnWidth(3, 112);
+    m_start->setEnabled(false);
+    m_refresh->setEnabled(!m_sandbox);
+    connect(m_mode, &QComboBox::currentIndexChanged, this, [this](int mode) {
+        m_residue->setEnabled(!m_sandbox && mode != 2);
+        // 切换卸载方式后清空旧选择，避免把普通卸载队列误用于强制模式。
+        if (m_loaded && !m_running && !m_sandbox) display();
+    });
+    connect(m_refresh, &QPushButton::clicked, this, &UninstallPage::refresh);
+    connect(m_start, &QPushButton::clicked, this, &UninstallPage::begin);
+    connect(m_table, &QTreeWidget::itemChanged, this, &UninstallPage::updateSelection);
+    connect(&m_worker, &QFutureWatcher<QVector<InstalledApp>>::finished, this, &UninstallPage::display);
+    m_timer = new QTimer(this);
+    connect(m_timer, &QTimer::timeout, this, [this] {
+        quint32 code = 0;
+        if (!m_session.finished(code)) return;
+        m_timer->stop();
+        m_outcome = QCoreApplication::translate("CloudClean", "%1 的卸载程序已退出，代码 %2。请核对刷新后的列表。")
+                        .arg(m_queue.at(m_index++).name).arg(code);
+        if (code == 0 && m_residue->isChecked()) {
+            RemovalDialog dialog(m_queue.at(m_index - 1), false, m_backupRoot, this);
+            dialog.exec();
+        }
+        if (code != 0) m_queue.clear();
+        next();
+    });
+}
+
+void UninstallPage::ensureLoaded()
+{
+    if (!m_loaded) refresh();
+}
+
+void UninstallPage::refresh()
+{
+    m_loaded = true;
+    if (m_sandbox) {
+        m_summary->setText(QCoreApplication::translate("CloudClean", "沙盒模式不读取或卸载本机软件"));
+        return;
+    }
+    m_running = true;
+    m_mode->setEnabled(false);
+    m_residue->setEnabled(false);
+    m_refresh->setEnabled(false);
+    m_start->setEnabled(false);
+    m_table->setEnabled(false);
+    m_summary->setText(QCoreApplication::translate("CloudClean", "正在读取已安装的软件…"));
+    m_worker.setFuture(QtConcurrent::run(Uninstaller::inventory, m_sandbox));
+}
+
+void UninstallPage::display()
+{
+    m_apps = m_worker.result();
+    QSignalBlocker blocker(m_table);
+    m_table->clear();
+    m_table->setSortingEnabled(false);
+    for (int i = 0; i < m_apps.size(); ++i) {
+        const auto &app = m_apps[i];
+        auto *row = new SizeRow(m_table, {app.name, app.version, app.publisher, {},
+                                  app.user ? QCoreApplication::translate("CloudClean", "当前用户") : QCoreApplication::translate("CloudClean", "所有用户")}, 3, app.bytes);
+        row->setData(0, Qt::UserRole, i);
+        const bool supported = m_mode->currentIndex() == 2 ? !app.windowsInstaller
+              : Uninstaller::commandFor(app, m_mode->currentIndex() == 1).valid();
+        if (supported) row->setCheckState(0, Qt::Unchecked);
+        else row->setDisabled(true);
+    }
+    m_table->setSortingEnabled(true);
+    m_table->sortItems(0, Qt::AscendingOrder);
+    m_table->setEnabled(true);
+    m_mode->setEnabled(true);
+    m_residue->setEnabled(m_mode->currentIndex() != 2);
+    m_refresh->setEnabled(true);
+    m_running = false;
+    filter(m_filter);
+}
+
+void UninstallPage::filter(const QString &text)
+{
+    m_filter = text.trimmed();
+    filterRows(m_table, m_filter);
+    updateSelection();
+}
+
+void UninstallPage::updateSelection()
+{
+    if (m_running || m_sandbox) return;
+    m_queue.clear();
+    for (int i = 0; i < m_table->topLevelItemCount(); ++i) {
+        auto *row = m_table->topLevelItem(i);
+        if (!row->isHidden() && row->checkState(0) == Qt::Checked)
+            m_queue.append(m_apps.at(row->data(0, Qt::UserRole).toInt()));
+    }
+    m_summary->setText(m_outcome + QCoreApplication::translate("CloudClean", "共 %1 个软件 · 已选 %2 个可见项目").arg(m_apps.size()).arg(m_queue.size()));
+    m_start->setEnabled(!m_queue.isEmpty());
+}
+
+void UninstallPage::begin()
+{
+    if (m_sandbox || m_running || m_queue.isEmpty()) return;
+    m_running = true;
+    m_table->setEnabled(false);
+    m_start->setEnabled(false);
+    m_mode->setEnabled(false);
+    m_residue->setEnabled(false);
+    m_refresh->setEnabled(false);
+    m_index = 0;
+    m_outcome.clear();
+    next();
+}
+
+void UninstallPage::next()
+{
+    if (m_index >= m_queue.size()) {
+        refresh();
+        return;
+    }
+    const auto &app = m_queue.at(m_index);
+    if (m_mode->currentIndex() == 2) {
+        RemovalDialog dialog(app, true, m_backupRoot, this);
+        dialog.exec();
+        ++m_index;
+        QTimer::singleShot(0, this, &UninstallPage::next);
+        return;
+    }
+    const bool quiet = m_mode->currentIndex() == 1;
+    const auto command = Uninstaller::commandFor(app, quiet);
+    if (!MessageDialog::confirm(this, QCoreApplication::translate("CloudClean", "确认卸载？（%1 / %2）").arg(m_index + 1).arg(m_queue.size()),
+            (quiet ? QCoreApplication::translate("CloudClean", "静默模式可能直接删除软件，无后续向导。\n") : QString()) + QCoreApplication::translate("CloudClean", "%1\n%2  %3\n\n仅在信任以下卸载程序时继续：\n%4\n%5")
+                .arg(app.name, app.publisher, app.version, command.program, command.arguments),
+            QCoreApplication::translate("CloudClean", "运行卸载程序"), QCoreApplication::translate("CloudClean", "取消队列"))) {
+        refresh();
+        return;
+    }
+    if (!m_session.start(app, quiet)) {
+        m_outcome = QCoreApplication::translate("CloudClean", "启动取消、无法跟踪进程或注册信息已变更，队列已停止。");
+        refresh();
+        return;
+    }
+    m_summary->setText(QCoreApplication::translate("CloudClean", "正在等待 %1 的卸载程序退出…").arg(app.name));
+    m_timer->start(500);
+}

@@ -1,0 +1,24 @@
+# Generated builds, machine-specific settings and local reports
+/bin/
+/build/
+/dist/
+/demo_sandbox/
+/docs/registry_scan_real.txt
+/docs/test_report*.md
+/docs/screenshots/
+*.user*
+*.log
+*.qm
+*.o
+*.obj
+Makefile*
+.qmake.*
+*.exe
+*.dll
+*.zip
+*.reg
+*.bak
+*.txt
+!CMakeLists.txt
+__pycache__/
+.env*

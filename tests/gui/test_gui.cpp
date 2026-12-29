@@ -1,0 +1,779 @@
+/**
+ * GUI 自动化冒烟测试（QtTest）
+ *
+ * 在临时沙盒目录中真实构造 MainWindow，并通过 QTest 向控件发送鼠标事件：
+ *   1. 等待后台扫描完成，检查清理树（分类 → 文件夹 → 文件，文件夹默认收起、懒加载）；
+ *   2. 点击文件夹展开箭头，验证文件行按大小降序出现；
+ *   3. 取消勾选单个文件，验证汇总金额、分类/文件夹半选状态联动；
+ *   4. 点击“全不选”，再点击文件夹复选框（仅选中该文件夹），验证“一键清理”按钮大小与可用状态；
+ *   5. 点击“一键清理”，自动确认弹窗与关闭结果弹窗，验证沙盒文件删除、未勾选文件保留、历史写入；
+ *   6. 验证搜索过滤、清理后自动重新扫描，以及注册表页 / 硬件页的后台管线。
+ *
+ * 控制台只输出 ASCII 的 PASS/FAIL 行，中文明细写入 Markdown 报告文件。
+ */
+#include <QApplication>
+#include <QDialog>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QFontMetrics>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QPushButton>
+#include <QSet>
+#include <QStyleFactory>
+#include <QTabBar>
+#include <QTemporaryDir>
+#include <QTextStream>
+#include <QTimer>
+#include <QTreeWidget>
+#include <QTreeWidgetItem>
+#include <QtTest/QTest>
+
+#include "app/MainWindow.h"
+#include "app/Theme.h"
+#include "core/AppConfig.h"
+#include "core/CleanModels.h"
+#include "core/CleanRules.h"
+#include "core/HardwareModels.h"
+#include "core/RegistryModels.h"
+#include "ui/CleanPage.h"
+#include "ui/ToolsPages.h"
+#include <QSpinBox>
+#include <QComboBox>
+#include <QTabWidget>
+#include <QSettings>
+#include "ui/HardwareContent.h"
+#include "ui/HardwareDetailWidget.h"
+#include "ui/HardwarePage.h"
+#include "ui/HistoryPage.h"
+#include "ui/RegistryPage.h"
+#include "ui/widgets/CheckDelegate.h"
+#include "ui/widgets/MessageDialog.h"
+
+static int g_pass = 0;
+static int g_fail = 0;
+static QString g_report;
+
+static void section(const QString &title)
+{
+    g_report += QStringLiteral("\n## %1\n\n").arg(title);
+    QTextStream(stdout) << "\n== " << title.toLatin1().constData() << " ==\n";
+}
+
+static void check(bool ok, const QString &name, const QString &detail = QString())
+{
+    if (ok) {
+        ++g_pass;
+    } else {
+        ++g_fail;
+    }
+    QTextStream(stdout) << (ok ? "[PASS] " : "[FAIL] ") << name.toLatin1().constData() << "\n";
+    g_report += QStringLiteral("- %1 **%2**%3\n")
+                    .arg(ok ? QStringLiteral("✅") : QStringLiteral("❌"), name,
+                         detail.isEmpty() ? QString() : QStringLiteral(" — ") + detail);
+}
+
+template <typename Predicate>
+static bool waitFor(Predicate predicate, int timeoutMs = 30000)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < timeoutMs) {
+        if (predicate()) {
+            return true;
+        }
+        QTest::qWait(40);
+    }
+    return predicate();
+}
+
+static void makeFile(const QString &path, qint64 size)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        if (size > 0) {
+            QByteArray block(64 * 1024, 'g');
+            qint64 left = size;
+            while (left > 0) {
+                const qint64 n = qMin<qint64>(left, block.size());
+                f.write(block.constData(), n);
+                left -= n;
+            }
+        }
+        f.flush();
+        f.setFileTime(QDateTime::currentDateTimeUtc().addDays(-2), QFileDevice::FileModificationTime);
+        f.close();
+    }
+}
+
+static QPushButton *findButtonByPrefix(QWidget *root, const QString &prefix)
+{
+    for (QPushButton *button : root->findChildren<QPushButton *>()) {
+        if (button->text().startsWith(prefix)) {
+            return button;
+        }
+    }
+    return nullptr;
+}
+
+static QTreeWidgetItem *findTopItemByName(QTreeWidget *tree, const QString &name)
+{
+    for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+        if (tree->topLevelItem(i)->text(0) == name) {
+            return tree->topLevelItem(i);
+        }
+    }
+    return nullptr;
+}
+
+static QTreeWidgetItem *findChildItemByName(QTreeWidgetItem *parent, const QString &name)
+{
+    for (int i = 0; i < parent->childCount(); ++i) {
+        if (parent->child(i)->text(0) == name) {
+            return parent->child(i);
+        }
+    }
+    return nullptr;
+}
+
+static int visibleChildCount(QTreeWidgetItem *parent)
+{
+    int count = 0;
+    for (int i = 0; i < parent->childCount(); ++i) {
+        if (!parent->child(i)->isHidden()) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+/// 自动点击任意模态弹窗的红色主按钮（确认 / 知道了），并记录弹窗文本供断言。
+class DialogAutoCloser : public QObject {
+public:
+    DialogAutoCloser()
+    {
+        m_timer.setInterval(60);
+        connect(&m_timer, &QTimer::timeout, this, [this]() { tick(); });
+        m_timer.start();
+    }
+
+    void stop() { m_timer.stop(); }
+
+    QStringList titles;
+    QStringList allTexts;
+    int clicked = 0;
+
+private:
+    void tick()
+    {
+        QWidget *modal = QApplication::activeModalWidget();
+        auto *dialog = qobject_cast<QDialog *>(modal);
+        if (!dialog || !dialog->isVisible() || m_handled.contains(dialog)) {
+            return;
+        }
+        const QList<QLabel *> labels = dialog->findChildren<QLabel *>();
+        if (!labels.isEmpty()) {
+            titles << labels.first()->text();
+        }
+        QStringList texts;
+        for (QLabel *label : labels) {
+            texts << label->text();
+        }
+        allTexts << texts.join(QStringLiteral(" | "));
+        if (QPushButton *primary = dialog->findChild<QPushButton *>(QStringLiteral("dialogPrimary"))) {
+            m_handled.insert(dialog);
+            ++clicked;
+            QTest::mouseClick(primary, Qt::LeftButton);
+        }
+    }
+
+    QTimer m_timer;
+    QSet<QDialog *> m_handled;
+};
+
+int main(int argc, char *argv[])
+{
+    QApplication app(argc, argv);
+    QApplication::setApplicationName(QStringLiteral("CloudCleanGuiTests"));
+    QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
+    app.setStyleSheet(Theme::styleSheet());
+    qRegisterMetaType<CleanScanResult>("CleanScanResult");
+    qRegisterMetaType<CleanReport>("CleanReport");
+    qRegisterMetaType<RegistryScanResult>("RegistryScanResult");
+    qRegisterMetaType<RegistryCleanReport>("RegistryCleanReport");
+    qRegisterMetaType<HardwareInfo>("HardwareInfo");
+
+    g_report = QStringLiteral("# 云净清理 · GUI 自动化冒烟测试报告\n\n");
+    g_report += QStringLiteral("- 测试程序：`bin/gui_tests.exe`（QtTest 鼠标事件驱动真实主窗口，全部操作发生在临时沙盒内）\n");
+
+    QTemporaryDir temp;
+    if (!temp.isValid()) {
+        QTextStream(stderr) << "cannot create temp dir\n";
+        return 2;
+    }
+
+    // ---------------- 构建测试沙盒 ----------------
+    CleanEnvironment env = CleanEnvironment::sandboxAt(QDir(temp.path()).absoluteFilePath(QStringLiteral("C")));
+    const QString winTemp = env.windowsDir + QStringLiteral("/Temp");
+    const QString serviceTemp = env.windowsDir + QStringLiteral("/ServiceProfiles/LocalService/AppData/Local/Temp/service.tmp");
+    const QString localTemp = env.localAppData + QStringLiteral("/Temp/user.tmp");
+    const QString chromeCache = env.localAppData + QStringLiteral("/Google/Chrome/User Data/Default/Cache/cache.bin");
+    const QString bookmarks = env.localAppData + QStringLiteral("/Google/Chrome/User Data/Default/Bookmarks");
+
+    makeFile(winTemp + QStringLiteral("/alpha.tmp"), 2 * 1024 * 1024);       // 2.0 MB
+    makeFile(winTemp + QStringLiteral("/beta.tmp"), 1024 * 1024);            // 1.0 MB
+    makeFile(winTemp + QStringLiteral("/sub/gamma.tmp"), 512 * 1024);        // 0.5 MB
+    makeFile(winTemp + QStringLiteral("/readme.txt"), 100);                  // 任意扩展名也属于临时文件
+    makeFile(serviceTemp, 8 * 1024);
+    makeFile(localTemp, 3 * 1024 * 1024);
+    makeFile(chromeCache, 4 * 1024 * 1024);
+    makeFile(bookmarks, 4 * 1024); // 用户数据，绝不能被清理
+
+    AppConfig config;
+    config.sandbox = true;
+    config.env = env;
+    config.appDataDir = env.root + QStringLiteral("AppData");
+    config.historyFile = config.appDataDir + QStringLiteral("/history.json");
+    config.backupRoot = config.appDataDir + QStringLiteral("/backups");
+
+    // ---------------- 启动主窗口 ----------------
+    section(QStringLiteral("1. 主窗口启动与清理树初始状态"));
+    MainWindow window(config);
+    window.show();
+    QTest::qWait(300);
+
+    CleanPage *cleanPage = window.findChild<CleanPage *>();
+    QTreeWidget *tree = window.findChild<QTreeWidget *>(QStringLiteral("cleanTree"));
+    check(cleanPage != nullptr && tree != nullptr, QStringLiteral("主窗口成功构造并包含清理页与清理树"));
+    if (!cleanPage || !tree) {
+        return 1;
+    }
+
+    const bool scanDone = waitFor([cleanPage]() { return !cleanPage->isBusy(); }, 20000);
+    check(scanDone, QStringLiteral("后台扫描完成且界面恢复空闲"));
+    QTest::qWait(150);
+
+    check(tree->topLevelItemCount() == 3, QStringLiteral("清理树包含 3 个非空分类"), QString::number(tree->topLevelItemCount()));
+    QTreeWidgetItem *sysTemp = findTopItemByName(tree, QStringLiteral("系统临时文件"));
+    QTreeWidgetItem *userTemp = findTopItemByName(tree, QStringLiteral("用户临时文件"));
+    QTreeWidgetItem *browser = findTopItemByName(tree, QStringLiteral("浏览器缓存"));
+    check(sysTemp && userTemp && browser, QStringLiteral("分类名称与规则顺序一致（系统临时文件 / 用户临时文件 / 浏览器缓存）"));
+
+    // 注意：必须在 cleanPage 范围内查找，注册表页也有一个隐藏的“一键清理”按钮。
+    QPushButton *cleanButton = findButtonByPrefix(cleanPage, QStringLiteral("  一键清理"));
+    QPushButton *selectNoneButton = findButtonByPrefix(cleanPage, QStringLiteral("全不选"));
+    check(cleanButton != nullptr && selectNoneButton != nullptr, QStringLiteral("找到“一键清理”与“全不选”按钮"));
+    check(cleanButton && cleanButton->isEnabled() && cleanButton->text() == QStringLiteral("  一键清理 (10.5 MB)"),
+          QStringLiteral("初始汇总：已全选 10.5 MB（含 readme.txt 共 7 个文件）"),
+          cleanButton ? cleanButton->text() : QString());
+
+    QTreeWidgetItem *winTempFolder = sysTemp ? findChildItemByName(sysTemp, QStringLiteral("Windows 临时文件夹")) : nullptr;
+    check(winTempFolder != nullptr, QStringLiteral("系统临时文件下包含“Windows 临时文件夹”"));
+    check(winTempFolder && winTempFolder->childCount() == 1 && !winTempFolder->isExpanded(),
+          QStringLiteral("文件夹默认收起，仅带 1 个占位子项（懒加载，尚未创建 4,500+ 文件行中的任何一行）"));
+    check(sysTemp && sysTemp->isExpanded(), QStringLiteral("分类默认展开"));
+    check(winTempFolder && winTempFolder->data(0, CheckDelegate::SecondaryRole).toString().contains(QStringLiteral("Temp")),
+          QStringLiteral("文件夹行展示实际清理目录"), winTempFolder ? winTempFolder->data(0, CheckDelegate::SecondaryRole).toString() : QString());
+
+    // ---------------- 展开文件夹 ----------------
+    section(QStringLiteral("2. 点击箭头展开文件夹（懒加载文件行）"));
+    QTreeWidgetItem *userFolder = userTemp ? userTemp->child(0) : nullptr;
+    check(userFolder != nullptr && userFolder->childCount() == 1, QStringLiteral("用户临时文件夹初始同样只有占位子项"));
+
+    auto clickRow = [tree](QTreeWidgetItem *item, int x) {
+        const QRect rect = tree->visualRect(tree->indexFromItem(item));
+        QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(x, rect.center().y()));
+        QTest::qWait(80);
+    };
+    // 文件夹行：箭头中心 x = 42；复选框中心 x = 62（与 CheckDelegate::layoutRow 的布局常量一致）
+    clickRow(winTempFolder, 42);
+    check(winTempFolder->isExpanded(), QStringLiteral("点击箭头后文件夹展开"));
+    check(winTempFolder->childCount() == 4, QStringLiteral("展开后列出文件夹内全部 4 个文件"), QString::number(winTempFolder->childCount()));
+    const QStringList fileOrder = [winTempFolder]() {
+        QStringList names;
+        for (int i = 0; i < winTempFolder->childCount(); ++i) {
+            names << winTempFolder->child(i)->text(0);
+        }
+        return names;
+    }();
+    check(fileOrder.size() == 4 && fileOrder.at(0) == QStringLiteral("alpha.tmp") && fileOrder.at(1) == QStringLiteral("beta.tmp")
+              && fileOrder.at(2) == QStringLiteral("gamma.tmp") && fileOrder.at(3) == QStringLiteral("readme.txt"),
+          QStringLiteral("文件按大小降序展示（alpha 2.0 MB → beta 1.0 MB → gamma 512 KB → readme.txt）"),
+          fileOrder.join(QStringLiteral(" / ")));
+    QTreeWidgetItem *gammaItem = winTempFolder->child(2);
+    check(gammaItem->data(0, CheckDelegate::SecondaryRole).toString().startsWith(QStringLiteral("…/")),
+          QStringLiteral("子目录文件显示相对子目录（…/sub）"), gammaItem->data(0, CheckDelegate::SecondaryRole).toString());
+    check(winTempFolder->child(0)->data(0, CheckDelegate::SecondaryRole).toString().isEmpty(),
+          QStringLiteral("根目录下的文件不重复显示目录"));
+
+    // ---------------- 勾选联动 ----------------
+    section(QStringLiteral("3. 单个文件 / 文件夹 / 全不选的勾选联动"));
+
+    // 取消勾选 alpha.tmp（2.0 MB）
+    clickRow(winTempFolder->child(0), 62);
+    check(winTempFolder->child(0)->data(0, CheckDelegate::CheckRole).toInt() == 0, QStringLiteral("点击复选框取消勾选 alpha.tmp"));
+    check(winTempFolder->data(0, CheckDelegate::CheckRole).toInt() == 2, QStringLiteral("文件夹行变为半选状态"));
+    check(sysTemp && sysTemp->data(0, CheckDelegate::CheckRole).toInt() == 2, QStringLiteral("所属分类行同步变为半选状态"));
+    check(cleanButton && cleanButton->text() == QStringLiteral("  一键清理 (8.5 MB)"),
+          QStringLiteral("汇总大小随勾选实时更新为 8.5 MB"), cleanButton ? cleanButton->text() : QString());
+
+    // 点击“全不选”
+    QTest::mouseClick(selectNoneButton, Qt::LeftButton);
+    QTest::qWait(100);
+    check(cleanButton && !cleanButton->isEnabled(), QStringLiteral("全不选后“一键清理”按钮禁用"));
+    check(winTempFolder->data(0, CheckDelegate::CheckRole).toInt() == 0
+              && sysTemp->data(0, CheckDelegate::CheckRole).toInt() == 0,
+          QStringLiteral("全不选后文件夹与分类复选框均为未选状态"));
+
+    // 只点击文件夹复选框（62, center）→ 全选该文件夹内 4 个文件（2 MB + 1 MB + 512 KB + 100 B ≈ 3.5 MB）
+    clickRow(winTempFolder, 62);
+    check(winTempFolder->data(0, CheckDelegate::CheckRole).toInt() == 1, QStringLiteral("点击文件夹复选框全选该文件夹"));
+    check(winTempFolder->child(2)->data(0, CheckDelegate::CheckRole).toInt() == 1, QStringLiteral("文件夹内文件行同步变为已勾选"));
+    check(cleanButton && cleanButton->isEnabled() && cleanButton->text() == QStringLiteral("  一键清理 (3.5 MB)"),
+          QStringLiteral("仅选中 Windows 临时文件夹时按钮显示 3.5 MB"),
+          cleanButton ? cleanButton->text() : QString());
+    check(userFolder && userFolder->data(0, CheckDelegate::CheckRole).toInt() == 0, QStringLiteral("其他文件夹保持未选状态"));
+
+    // ---------------- 一键清理完整流程 ----------------
+    section(QStringLiteral("4. 一键清理：确认弹窗 → 清理进度 → 结果弹窗 → 自动重新扫描"));
+    DialogAutoCloser closer;
+    const QString alphaPath = QDir::cleanPath(winTemp + QStringLiteral("/alpha.tmp"));
+    const QString betaPath = QDir::cleanPath(winTemp + QStringLiteral("/beta.tmp"));
+    const QString gammaPath = QDir::cleanPath(winTemp + QStringLiteral("/sub/gamma.tmp"));
+    const QString readmePath = QDir::cleanPath(winTemp + QStringLiteral("/readme.txt"));
+
+    QTest::mouseClick(cleanButton, Qt::LeftButton);
+    const bool cleaned = waitFor([&]() {
+        return !QFileInfo::exists(alphaPath) && !QFileInfo::exists(betaPath) && !QFileInfo::exists(gammaPath)
+               && !QFileInfo::exists(readmePath) && closer.clicked >= 2;
+    }, 25000);
+    check(cleaned, QStringLiteral("确认弹窗与结果弹窗均被自动确认，所选文件完成清理"), QStringLiteral("自动点击弹窗 %1 次").arg(closer.clicked));
+    check(waitFor([cleanPage]() { return !cleanPage->isBusy(); }, 20000) && waitFor([cleanPage]() { return !cleanPage->isBusy(); }, 5000),
+          QStringLiteral("清理完成后自动重新扫描并回到空闲状态"));
+
+    check(closer.titles.contains(QStringLiteral("确认清理垃圾文件？")), QStringLiteral("清理前弹出确认对话框（标题：确认清理垃圾文件？）"),
+          closer.titles.join(QStringLiteral(" / ")));
+    check(closer.titles.contains(QStringLiteral("清理完成")), QStringLiteral("清理后弹出结果对话框（标题：清理完成）"));
+    bool headlineOk = false;
+    for (const QString &text : closer.allTexts) {
+        if (text.contains(QStringLiteral("已清理 4 个文件，释放 3.5 MB"))) {
+            headlineOk = true;
+        }
+    }
+    check(headlineOk, QStringLiteral("结果摘要准确：已清理 4 个文件，释放 3.5 MB"));
+
+    check(!QFileInfo::exists(alphaPath) && !QFileInfo::exists(betaPath) && !QFileInfo::exists(gammaPath) && !QFileInfo::exists(readmePath),
+          QStringLiteral("Windows 临时文件夹内 4 个文件全部被删除"));
+    check(!QDir(winTemp + QStringLiteral("/sub")).exists() && QDir(winTemp).exists(),
+          QStringLiteral("空的 sub 子目录被回收，清理目标根目录 Temp 保留"));
+    check(QFileInfo::exists(serviceTemp), QStringLiteral("未勾选的 service.tmp 保持不变"));
+    check(QFileInfo::exists(localTemp) && QFileInfo::exists(chromeCache) && QFileInfo::exists(bookmarks),
+          QStringLiteral("未勾选的用户临时文件、浏览器缓存与书签文件全部保留"));
+
+    QFile historyFile(config.historyFile);
+    bool historyOk = false;
+    qint64 recordedFreed = 0;
+    if (historyFile.open(QIODevice::ReadOnly)) {
+        const QJsonArray array = QJsonDocument::fromJson(historyFile.readAll()).array();
+        for (const QJsonValue &value : array) {
+            const QJsonObject obj = value.toObject();
+            if (obj.value(QStringLiteral("type")).toString() == QStringLiteral("垃圾清理")) {
+                historyOk = true;
+                recordedFreed = static_cast<qint64>(obj.value(QStringLiteral("freedBytes")).toDouble());
+            }
+        }
+        historyFile.close();
+    }
+    const qint64 expectedFreedBytes = 2LL * 1024 * 1024 + 1024 * 1024 + 512 * 1024 + 100;
+    check(historyOk && recordedFreed == expectedFreedBytes,
+          QStringLiteral("清理历史写入 history.json，freedBytes 与实际释放字节一致"),
+          QStringLiteral("%1 字节（预期 %2）").arg(recordedFreed).arg(expectedFreedBytes));
+
+    // 重新扫描后的界面状态：只剩 3 个文件（serviceTemp 8 KB + user.tmp 3 MB + cache.bin 4 MB = 7.0 MB）
+    QTest::qWait(300);
+    check(tree->topLevelItemCount() == 3, QStringLiteral("重扫后分类数量仍为 3（系统临时文件仅剩 服务临时文件）"));
+    check(cleanButton && cleanButton->isEnabled() && cleanButton->text() == QStringLiteral("  一键清理 (7.0 MB)"),
+          QStringLiteral("重扫后汇总大小更新为 7.0 MB"),
+          cleanButton ? cleanButton->text() : QString());
+
+    // ---------------- 搜索过滤 ----------------
+    section(QStringLiteral("5. 搜索过滤"));
+    cleanPage->setFilterText(QStringLiteral("user.tmp"));
+    QTest::qWait(150);
+    check(cleanButton->text().contains("3.0 MB"), QStringLiteral("搜索时清理按钮仅统计命中文件"));
+    QTreeWidgetItem *sysTempAfter = tree->topLevelItem(0);
+    QTreeWidgetItem *userTempAfter = tree->topLevelItem(1);
+    QTreeWidgetItem *browserAfter = tree->topLevelItem(2);
+    check(sysTempAfter->isHidden() && browserAfter->isHidden() && !userTempAfter->isHidden(),
+          QStringLiteral("输入 user.tmp 后仅显示命中的“用户临时文件”分类"));
+    QTreeWidgetItem *userFolderAfter = userTempAfter->child(0);
+    check(userFolderAfter->isExpanded() && visibleChildCount(userFolderAfter) == 1
+              && userFolderAfter->child(0)->text(0) == QStringLiteral("user.tmp"),
+          QStringLiteral("命中的文件夹自动展开，只保留 user.tmp 行"), QString::number(visibleChildCount(userFolderAfter)));
+
+    cleanPage->setFilterText(QString());
+    QTest::qWait(150);
+    check(cleanButton->text().contains("7.0 MB"), QStringLiteral("清空搜索后恢复完整勾选范围"));
+    check(!sysTempAfter->isHidden() && !userTempAfter->isHidden() && !browserAfter->isHidden(),
+          QStringLiteral("清空搜索后所有分类恢复显示"));
+    check(!userFolderAfter->isExpanded(), QStringLiteral("清空搜索后文件夹恢复收起状态"));
+
+    // ---------------- 注册表页（只读扫描）与硬件页（后台检测） ----------------
+    section(QStringLiteral("6. 注册表页与硬件页的后台管线"));
+    RegistryPage *registryPage = window.findChild<RegistryPage *>();
+    QTreeWidget *registryTree = window.findChild<QTreeWidget *>(QStringLiteral("registryTree"));
+    check(registryPage != nullptr && registryTree != nullptr, QStringLiteral("主窗口包含注册表清理页与注册表树"));
+    if (registryPage) {
+        registryPage->startScan();
+        const bool regDone = waitFor([registryPage]() { return !registryPage->isBusy(); }, 25000);
+        QTest::qWait(150);
+        check(regDone && registryTree && !registryTree->topLevelItemCount(),
+              QStringLiteral("沙盒禁用真实注册表，列表为空"));
+    }
+
+    HardwarePage *hardwarePage = window.findChild<HardwarePage *>();
+    QTabBar *hwTabs = window.findChild<QTabBar *>(QStringLiteral("hwTabs"));
+    check(hardwarePage != nullptr && hwTabs != nullptr && hwTabs->count() == 10,
+          QStringLiteral("硬件页包含 10 个子标签（概览 / 处理器 / 内存条 / 显卡 / 声卡 / 网卡 / 主板 / 显示器 / 硬盘 / Systeminfo）"));
+    if (hardwarePage) {
+        hardwarePage->ensureDetected();
+        const bool hwDone = waitFor([hardwarePage]() {
+            for (QLabel *label : hardwarePage->findChildren<QLabel *>()) {
+                if (label->text().contains(QStringLiteral("Build"))) {
+                    return true; // 概览卡片的系统行（如 "Microsoft Windows 10 专业版 Build 19045.6093 64 位"）已填充
+                }
+            }
+            return false;
+        }, 20000);
+        check(hwDone, QStringLiteral("硬件后台检测完成并填充到界面（概览系统行已更新）"));
+    }
+
+    // ---------------- 历史页展示 ----------------
+    section(QStringLiteral("7. 清理记录页展示"));
+    HistoryPage *historyPage = window.findChild<HistoryPage *>();
+    check(historyPage != nullptr, QStringLiteral("主窗口包含清理记录页"));
+    if (historyPage) {
+        historyPage->reload();
+        QTest::qWait(150);
+        bool hasRecordLabel = false;
+        for (QLabel *label : historyPage->findChildren<QLabel *>()) {
+            if (label->text().contains(QStringLiteral("已清理 4 个文件"))) {
+                hasRecordLabel = true;
+            }
+        }
+        check(hasRecordLabel, QStringLiteral("清理记录页展示刚写入的“已清理 4 个文件，释放 3.5 MB”记录"));
+    }
+
+    // ---------------- 硬件详情页排版数据（第 2 次优化需求的回归检查） ----------------
+    section(QStringLiteral("8. 硬件详情页排版数据（内存/显示器分栏、显卡/网卡/硬盘分组、IP 每行 4 个、分区归属）"));
+    {
+        HardwareInfo hw;
+
+        // 内存：2 根 → 2 张并排卡片（每根一栏）
+        MemoryModule m1;
+        m1.slot = QStringLiteral("ChannelA-DIMM1");
+        m1.bank = QStringLiteral("BANK 1");
+        m1.manufacturer = QStringLiteral("Hynix/Hyundai");
+        m1.partNumber = QStringLiteral("HMT41GU6MFR8C-PB");
+        m1.serial = QStringLiteral("1111");
+        m1.type = QStringLiteral("DDR3");
+        m1.formFactor = QStringLiteral("DIMM");
+        m1.capacityBytes = 8ULL * 1024 * 1024 * 1024;
+        m1.configuredSpeedMhz = 1600;
+        MemoryModule m2 = m1;
+        m2.slot = QStringLiteral("ChannelB-DIMM1");
+        m2.bank = QStringLiteral("BANK 3");
+        m2.serial = QStringLiteral("2222");
+        hw.memory.modules << m1 << m2;
+        hw.memory.totalBytes = 16ULL * 1024 * 1024 * 1024;
+        hw.memory.totalSlots = 4;
+        hw.memory.usedSlots = 2;
+        const HardwareDetail memDetail = HardwareContent::buildDetail(TabMemory, hw);
+        const bool memOk = !memDetail.sections.isEmpty() && memDetail.sections.first().cards.size() == 2
+                           && memDetail.sections.first().cards.at(0).title == QStringLiteral("内存条 1")
+                           && memDetail.sections.first().cards.at(1).title == QStringLiteral("内存条 2")
+                           && memDetail.sections.first().cards.at(1).subtitle.contains(QStringLiteral("ChannelB-DIMM1"));
+        check(memOk, QStringLiteral("内存详情：2 根内存拆成 2 张并排卡片（每根一栏，含独立子项）"),
+              QStringLiteral("内存条（共 %1 条）→ %2 张卡片")
+                  .arg(memDetail.sections.value(0).cards.size())
+                  .arg(memDetail.sections.value(0).cards.size()));
+
+        // 显卡：2 块 → 2 个分组，标题 "显卡 1：..." 下方列出各自子项
+        GpuInfo g1;
+        g1.name = QStringLiteral("Intel(R) HD Graphics 4600");
+        g1.vendor = QStringLiteral("Intel Corporation");
+        g1.vramBytes = 1ULL * 1024 * 1024 * 1024;
+        g1.driverVersion = QStringLiteral("20.19.15.4463");
+        GpuInfo g2 = g1;
+        g2.name = QStringLiteral("NVIDIA GeForce GTX 1050");
+        g2.vendor = QStringLiteral("NVIDIA");
+        hw.gpus << g1 << g2;
+        const HardwareDetail gpuDetail = HardwareContent::buildDetail(TabGpu, hw);
+        const KvSection *gpuList = nullptr;
+        for (const KvSection &s : gpuDetail.sections) {
+            if (s.title == QStringLiteral("显卡列表")) {
+                gpuList = &s;
+            }
+        }
+        const bool gpuOk = gpuList && gpuList->groups.size() == 2 && gpuList->rows.isEmpty()
+                           && gpuList->groups.at(0).title == QStringLiteral("显卡 1：Intel(R) HD Graphics 4600")
+                           && gpuList->groups.at(1).title == QStringLiteral("显卡 2：NVIDIA GeForce GTX 1050")
+                           && gpuList->groups.at(0).rows.first().first == QStringLiteral("显卡厂商")
+                           && gpuList->groups.at(1).rows.first().first == QStringLiteral("显卡厂商");
+        check(gpuOk, QStringLiteral("显卡详情：每块显卡为独立分组（显卡N：名称）+ 下方子项，不再平铺为“显卡N xx”行"));
+
+        // 网卡：分组标题 + IP 地址每行 4 个、以 ; 分隔
+        NetAdapterInfo net;
+        net.name = QStringLiteral("Realtek PCIe GbE Family Controller");
+        net.manufacturer = QStringLiteral("Realtek");
+        net.physical = true;
+        net.ipAddresses = QStringLiteral("192.168.1.10, 192.168.2.10, 192.168.3.10, 192.168.4.10, 192.168.5.10, 10.0.0.8");
+        hw.networks << net;
+        const HardwareDetail netDetail = HardwareContent::buildDetail(TabNetwork, hw);
+        const KvSection *netList = nullptr;
+        for (const KvSection &s : netDetail.sections) {
+            if (s.title == QStringLiteral("网卡列表")) {
+                netList = &s;
+            }
+        }
+        QString ipValue;
+        if (netList && !netList->groups.isEmpty()) {
+            for (const auto &pair : netList->groups.first().rows) {
+                if (pair.first == QStringLiteral("IP 地址")) {
+                    ipValue = pair.second;
+                }
+            }
+        }
+        const QString expectedIp = QStringLiteral("192.168.1.10; 192.168.2.10; 192.168.3.10; 192.168.4.10\n192.168.5.10; 10.0.0.8");
+        check(netList && netList->groups.size() == 1
+                  && netList->groups.first().title == QStringLiteral("网卡 1：Realtek PCIe GbE Family Controller")
+                  && ipValue == expectedIp,
+              QStringLiteral("网卡详情：按“网卡N：名称”分组，IP 地址每行 4 个并以“; ”分隔"),
+              ipValue);
+
+        // 显示器：2 台 → 2 张卡片；文本中不再出现缺字形的乘号
+        MonitorDeviceInfo d1;
+        d1.deviceName = QStringLiteral("Generic PnP Monitor");
+        d1.width = 1920;
+        d1.height = 1080;
+        d1.bpp = 32;
+        d1.refreshRate = 60;
+        d1.primary = true;
+        d1.manufacturerCode = QStringLiteral("ACR");
+        d1.productCode = QStringLiteral("0x0471");
+        d1.sizeInch = 21.6;
+        d1.widthCm = 48;
+        d1.heightCm = 27;
+        d1.year = 2015;
+        d1.week = 22;
+        d1.edidVersion = QStringLiteral("1.3");
+        MonitorDeviceInfo d2 = d1;
+        d2.primary = false;
+        d2.deviceName = QStringLiteral("DELL U2414H");
+        d2.width = 2560;
+        d2.height = 1440;
+        d2.manufacturerCode = QStringLiteral("DEL");
+        hw.monitor.monitors << d1 << d2;
+        hw.monitor.activeMonitors = 2;
+        hw.monitor.width = 1920;
+        hw.monitor.height = 1080;
+        hw.monitor.bpp = 32;
+        hw.monitor.refreshRate = 60;
+        hw.monitor.modes << QStringLiteral("1920x1080 32位@60Hz");
+        const HardwareDetail monDetail = HardwareContent::buildDetail(TabMonitor, hw);
+        const KvSection *monCards = nullptr;
+        for (const KvSection &s : monDetail.sections) {
+            if (s.title.startsWith(QStringLiteral("显示器（共"))) {
+                monCards = &s;
+            }
+        }
+        const QString monText = HardwareContent::detailToPlainText(monDetail);
+        const bool monOk = monCards && monCards->cards.size() == 2
+                           && monCards->cards.at(0).title.contains(QStringLiteral("主显示器"))
+                           && monCards->cards.at(1).subtitle == QStringLiteral("DELL U2414H")
+                           && monCards->cards.at(0).rows.first().second == QStringLiteral("1920 x 1080")
+                           && monText.contains(QStringLiteral("1920 x 1080")) && monText.contains(QStringLiteral("48cm x 27cm"))
+                           && !monText.contains(QChar(0x00D7));
+        check(monOk, QStringLiteral("显示器详情：每台显示器一栏分栏显示，乘号改为 ASCII x（修复缺字形）"),
+              QStringLiteral("卡片数 %1，超宽/缺字字符检查通过").arg(monCards ? monCards->cards.size() : 0));
+
+        // 长标签不裁字回归：真实构建详情控件，检查“显示模式及其它信息”卡片中的长键列宽度足够完整显示
+        HardwareDetailWidget detailWidget(&window);
+        detailWidget.resize(860, 640);
+        detailWidget.setDetail(monDetail);
+        int checkedKeys = 0;
+        bool keysFit = true;
+        for (QLabel *label : detailWidget.findChildren<QLabel *>()) {
+            const QString text = label->text();
+            if (text == QStringLiteral("当前显示模式（主显示器）") || text == QStringLiteral("支持的显示模式（32 位色）")) {
+                QFont keyFont = label->font();
+                keyFont.setPixelSize(13);
+                const QFontMetrics metrics(keyFont);
+                ++checkedKeys;
+                if (metrics.horizontalAdvance(text) > label->width()) {
+                    keysFit = false;
+                }
+            }
+        }
+        check(checkedKeys == 2 && keysFit, QStringLiteral("长键标签完整显示：键列按最长标签自动加宽，不再裁掉首字"),
+              QStringLiteral("检查 %1 个标签，最长“支持的显示模式（32 位色）”宽度 %2px").arg(checkedKeys).arg(
+                  QFontMetrics([] { QFont f; f.setPixelSize(13); return f; }()).horizontalAdvance(QStringLiteral("支持的显示模式（32 位色）"))));
+
+        // 硬盘：2 块 → 2 个分组；分区信息注明所属硬盘
+        DiskInfo disk1;
+        disk1.model = QStringLiteral("TOSHIBA DT01ACA050");
+        disk1.interfaceType = QStringLiteral("IDE");
+        disk1.sizeBytes = 500105249280ULL;
+        disk1.heads = 255;
+        disk1.cylinders = 60801;
+        disk1.sectors = 976768065ULL;
+        disk1.partitions = 3;
+        DiskInfo disk2 = disk1;
+        disk2.model = QStringLiteral("WDC WD10EZEX");
+        disk2.sizeBytes = 1000202273280ULL;
+        disk2.cylinders = 121601;
+        disk2.sectors = 1953520065ULL;
+        hw.disks << disk1 << disk2;
+        PartitionInfo p1;
+        p1.letter = QStringLiteral("C:");
+        p1.label = QStringLiteral("系统");
+        p1.fileSystem = QStringLiteral("NTFS");
+        p1.sizeBytes = 100ULL * 1024 * 1024 * 1024;
+        p1.freeBytes = 8ULL * 1024 * 1024 * 1024;
+        p1.diskOrdinal = 1;
+        p1.diskModel = disk1.model;
+        PartitionInfo p2 = p1;
+        p2.letter = QStringLiteral("F:");
+        p2.label = QStringLiteral("虚拟机系统");
+        p2.diskOrdinal = 2;
+        p2.diskModel = disk2.model;
+        hw.partitions << p1 << p2;
+        const HardwareDetail diskDetail = HardwareContent::buildDetail(TabDisk, hw);
+        const KvSection *diskList = nullptr;
+        const KvSection *partSec = nullptr;
+        for (const KvSection &s : diskDetail.sections) {
+            if (s.title == QStringLiteral("硬盘列表")) {
+                diskList = &s;
+            }
+            if (s.title == QStringLiteral("分区信息")) {
+                partSec = &s;
+            }
+        }
+        bool part1Ok = false;
+        bool part2Ok = false;
+        if (partSec) {
+            for (const auto &r : partSec->rows) {
+                if (r.first == QStringLiteral("分区 C: 系统") && r.second.contains(QStringLiteral("所属硬盘：硬盘 1（TOSHIBA DT01ACA050）"))) {
+                    part1Ok = true;
+                }
+                if (r.first == QStringLiteral("分区 F: 虚拟机系统") && r.second.contains(QStringLiteral("所属硬盘：硬盘 2（WDC WD10EZEX）"))) {
+                    part2Ok = true;
+                }
+            }
+        }
+        const bool diskOk = diskList && diskList->groups.size() == 2
+                            && diskList->groups.at(0).title == QStringLiteral("硬盘 1：TOSHIBA DT01ACA050")
+                            && diskList->groups.at(1).title == QStringLiteral("硬盘 2：WDC WD10EZEX")
+                            && diskList->rows.isEmpty() && part1Ok && part2Ok;
+        check(diskOk, QStringLiteral("硬盘详情：每块硬盘独立分组；分区信息注明所属硬盘（硬盘序号 + 型号）"));
+    }
+
+    section(QStringLiteral("8. 大文件查找、卸载隔离与语言切换"));
+    auto *large = window.findChild<LargeFilesPage *>();
+    auto *apps = window.findChild<UninstallPage *>();
+    check(large && apps, QStringLiteral("新增两个独立功能页"));
+    if (large && apps) {
+        apps->ensureLoaded();
+        check(apps->findChild<QTreeWidget *>()->topLevelItemCount() == 0
+              && !findButtonByPrefix(apps, "卸载所选")->isEnabled(), QStringLiteral("沙盒不允许卸载本机应用"));
+        findButtonByPrefix(&window, "  大文件查找")->click();
+        large->findChild<QSpinBox *>()->setValue(1);
+        findButtonByPrefix(large, "开始扫描")->click();
+        auto *results = large->findChild<QTreeWidget *>("largeFilesTable");
+        check(waitFor([large] { return !large->busy(); }, 8000)
+              && results->topLevelItemCount() == 2 && results->topLevelItem(0)->text(0) == "cache.bin",
+              QStringLiteral("大文件阈值、降序和沙盒范围"));
+        if (qEnvironmentVariableIsSet("CLOUDCLEAN_CAPTURE_TESTS"))
+            window.grab().save("build/large-zh.png");
+        large->filter("user.tmp");
+        check(results->topLevelItemCount() && results->topLevelItem(0)->isHidden(),
+              QStringLiteral("大文件搜索隐藏不匹配项"));
+        auto *modes = apps->findChild<QComboBox *>("uninstallMode");
+        check(modes && modes->count() == 3 && modes->itemText(2) == "强制卸载" && !modes->isEnabled(),
+              QStringLiteral("沙盒禁用普通、静默与强制卸载"));
+        auto *diskTabs = large->findChild<QTabWidget *>("diskTabs");
+        auto *usage = large->findChild<QTreeWidget *>("usageTree");
+        auto *map = large->findChild<QWidget *>("folderMap");
+        check(diskTabs && usage && map && usage->topLevelItemCount() == 1
+              && usage->topLevelItem(0)->text(1) == "7.0 MB",
+              QStringLiteral("目录树汇总包含阈值以下文件"));
+        if (diskTabs && usage && map) {
+            const QStringList dirs{"Projects", "Media", "Documents", "Downloads", "Archive", "Photos", "Backup"};
+            int size = 850;
+            for (const auto &dir : dirs) {
+                makeFile(env.root + dir + "/sample.bin", size * 1024);
+                size -= 93;
+            }
+            large->filter("");
+            findButtonByPrefix(large, "开始扫描")->click();
+            waitFor([&] { return !large->busy(); }, 10000);
+            diskTabs->setCurrentIndex(1);
+            QTest::qWait(180);
+            check(usage->topLevelItemCount() && usage->topLevelItem(0)->childCount() >= 9,
+                  QStringLiteral("重新扫描后目录树重建"));
+            if (qEnvironmentVariableIsSet("CLOUDCLEAN_CAPTURE_TESTS"))
+                window.grab().save("build/usage-zh.png");
+            QTest::mouseClick(map, Qt::LeftButton, Qt::NoModifier, QPoint(12,12));
+            check(usage->currentItem() && usage->currentItem()->parent()
+                  && usage->currentItem()->text(0) == "Users",QStringLiteral("点击树状图联动选中最大子目录"));
+        }
+        findButtonByPrefix(&window, "English")->click();
+        check(waitFor([&] { return window.windowTitle() == "CloudClean"; }, 4000)
+            && findButtonByPrefix(&window, "  Uninstall apps")
+            && findButtonByPrefix(&window, "Start scan")
+            && QSettings(config.appDataDir + "/settings.ini", QSettings::IniFormat).value("language") == "en",
+            QStringLiteral("英文翻译资源生效并保存语言偏好"));
+        waitFor([&] { return !window.findChild<CleanPage *>()->isBusy(); }, 4000);
+        auto *englishModes = window.findChild<QComboBox *>("uninstallMode");
+        check(englishModes && englishModes->itemText(1) == "Quiet uninstall"
+              && window.findChild<QTabWidget *>("diskTabs")->tabText(1) == "Disk usage and treemap"
+              && findButtonByPrefix(&window, "Restore backup"), QStringLiteral("新增卸载、磁盘和还原控件英文切换"));
+        if (auto *clean = findButtonByPrefix(&window, "  Disk cleanup")) clean->click();
+        QTest::qWait(100);
+        check(window.findChild<QTreeWidget *>("cleanTree")->topLevelItemCount() > 0
+            && findTopItemByName(window.findChild<QTreeWidget *>("cleanTree"), "User temporary files")
+            && window.findChild<QTabBar *>("hwTabs")->tabText(0) == "Overview",
+            QStringLiteral("后台清理规则和硬件标签使用英文"));
+        if (qEnvironmentVariableIsSet("CLOUDCLEAN_CAPTURE_TESTS"))
+            window.grab().save("build/clean-en.png");
+        if (auto *language = findButtonByPrefix(&window, "中文")) language->click();
+        check(waitFor([&] { return window.windowTitle() == "云净清理"; }, 4000)
+              && findButtonByPrefix(&window, "  软件卸载"), QStringLiteral("切回中文后界面恢复"));
+    }
+    closer.stop();
+    window.close();
+    QTest::qWait(100);
+
+    g_report += QStringLiteral("\n## 总结\n\n");
+    g_report += QStringLiteral("- 通过：**%1** 项\n- 失败：**%2** 项\n- 结果：%3\n")
+                    .arg(g_pass).arg(g_fail).arg(g_fail == 0 ? QStringLiteral("✅ 全部通过") : QStringLiteral("❌ 存在失败项"));
+
+    const int reportArg = QCoreApplication::arguments().indexOf(QStringLiteral("--report"));
+    if (reportArg >= 0 && reportArg + 1 < QCoreApplication::arguments().size()) {
+        const QString path = QCoreApplication::arguments().at(reportArg + 1);
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile out(path);
+        if (out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            out.write(g_report.toUtf8());
+            out.close();
+        }
+    }
+
+    QTextStream(stdout) << "\nTOTAL PASS=" << g_pass << " FAIL=" << g_fail << "\n";
+    return g_fail == 0 ? 0 : 1;
+}

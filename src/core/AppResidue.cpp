@@ -1,0 +1,250 @@
+#include "core/AppResidue.h"
+#include "core/CleanEngine.h"
+#include "core/FileSafety.h"
+#include "core/RegistryCleaner.h"
+#include "core/RegistryScanner.h"
+#include <QCoreApplication>
+#include <QDir>
+#include <QRegularExpression>
+#include <QStandardPaths>
+#include <algorithm>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
+
+namespace {
+QString normalizedName(QString s)
+{
+    return s.toCaseFolded().remove(QRegularExpression("[^\\p{L}\\p{N}]"));
+}
+
+bool safeName(const QString &name)
+{
+    static const QSet<QString> common{"microsoft","commonfiles","windows","system","programs","shared",
+        "packages","temp","users","public","desktop","documents","downloads","programdata","data","appdata",
+        "software","classes","google","mozilla","intel","adobe","nvidia","amd","apple","cloudclean"};
+    const auto id = normalizedName(name);
+    return id.size() >= 3 && !common.contains(id) && name.size() < 180 && !name.endsWith('.')
+           && !name.endsWith(' ') && !name.contains(QRegularExpression(R"([\\/:*?"<>|\x00-\x1f])"));
+}
+
+bool overlaps(const QString &a, const QString &b)
+{
+    return !b.isEmpty() && (CleanEngine::samePath(a,b) || CleanEngine::isPathInside(a,b)
+                             || CleanEngine::isPathInside(b,a));
+}
+
+bool validRegistration(const InstalledApp &app, bool force, const QVector<InstalledApp> &apps)
+{
+    if (app.key.isEmpty() || app.key.contains('\\') || app.key.contains('/') || app.key.contains(QChar::Null)
+        || (force && app.windowsInstaller)) return false;
+    for (const auto &other : apps) {
+        if (other.key == app.key && other.user == app.user && other.view == app.view)
+            return force && Uninstaller::sameRegistration(app, other);
+    }
+    // 枚举会过滤隐藏或受保护的条目。只有原始视图中确实查无此键，才允许卸载后清理。
+    if (force) return false;
+#ifdef Q_OS_WIN
+    const auto path = (QStringLiteral("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\")
+                       + app.key).toStdWString();
+    HKEY key = nullptr;
+    const auto rc = RegOpenKeyExW(app.user ? HKEY_CURRENT_USER : HKEY_LOCAL_MACHINE,
+                                  path.c_str(), 0, KEY_READ | (app.view == 32 ? KEY_WOW64_32KEY : KEY_WOW64_64KEY), &key);
+    if (rc == ERROR_SUCCESS) RegCloseKey(key);
+    return rc == ERROR_FILE_NOT_FOUND || rc == ERROR_PATH_NOT_FOUND;
+#else
+    return false;
+#endif
+}
+
+QStringList installParents()
+{
+    QStringList parents;
+    for (const auto key : {"ProgramFiles","ProgramFiles(x86)","ProgramW6432"}) {
+        const auto dir = qEnvironmentVariable(key);
+        if (!dir.isEmpty()) parents << QDir::cleanPath(dir);
+    }
+    parents << QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/Programs";
+    return parents;
+}
+
+QString installPath(const InstalledApp &app)
+{
+    if (!app.location.isEmpty()) return app.location;
+    // 未登记路径时只从标准 EXE 卸载器所在的独立程序目录推断。
+    const auto exe = Uninstaller::parse(app.command).program;
+    return exe.isEmpty() ? QString() : QFileInfo(exe).absolutePath();
+}
+
+void addKey(RemovalPlan &plan, RegHive hive, const QString &path)
+{
+    RegistryEntry entry;
+    entry.hive = hive;
+    entry.subKey = path;
+    entry.deleteWholeKey = true;
+    entry.id = entry.fullPath();
+    entry.categoryId = "uninstall";
+    entry.name = plan.app.name;
+    entry.snapshot = RegistryCleaner::capture(entry);
+    if (!entry.snapshot.isEmpty()) plan.registry.entries.append(entry);
+}
+}
+
+bool AppResidue::dedicated(const QString &candidate, const QStringList &parents, const InstalledApp &app,
+                           const QVector<InstalledApp> &installed)
+{
+    if (candidate.isEmpty() || QDir::cleanPath(candidate) != candidate || !QDir::isAbsolutePath(candidate)
+        || overlaps(candidate, QCoreApplication::applicationDirPath()) || CleanEngine::samePath(candidate, QDir::homePath())
+        || CleanEngine::isPathInside(QDir::homePath(), candidate)) return false;
+    const QFileInfo info(candidate);
+    const auto leaf = normalizedName(info.fileName());
+    if (!safeName(info.fileName()) || !safeName(app.name)) return false;
+    const auto name = normalizedName(app.name);
+    // 仅接受完整产品名，或去除展示名称末尾的版本号和位数。产品名前缀不能证明归属。
+    static const QRegularExpression suffix(
+        R"((?:\s+(?:v?\d+(?:\.\d+)+|\(?(?:x86|x64|32[- ]?bit|64[- ]?bit)\)?))+$)",
+        QRegularExpression::CaseInsensitiveOption);
+    if (name != leaf && normalizedName(QString(app.name).remove(suffix)) != leaf) return false;
+    bool allowed = false;
+    for (const auto &parent : parents) {
+        if (parent.isEmpty()) continue;
+        if (CleanEngine::samePath(info.absolutePath(), parent)) allowed = true;
+        const QFileInfo vendor(info.absolutePath());
+        if (safeName(app.publisher) && vendor.fileName().compare(app.publisher, Qt::CaseInsensitive) == 0
+            && CleanEngine::samePath(vendor.absolutePath(), parent)) allowed = true;
+    }
+    if (!allowed) return false;
+    for (const auto &other : installed) {
+        if (Uninstaller::sameRegistration(app, other)) continue;
+        if (overlaps(candidate, other.location) || normalizedName(other.name) == name) return false;
+        for (const auto &cmd : {other.command, other.quietCommand}) {
+            const auto exe = RegistryScanner::extractExecutablePath(cmd);
+            if (!exe.isEmpty() && CleanEngine::isPathInside(exe, candidate)) return false;
+        }
+    }
+    return true;
+}
+
+AppFolder AppResidue::collect(const QString &root)
+{
+    AppFolder folder;
+    folder.path = root;
+    QStringList pending{root};
+    while (!pending.isEmpty()) {
+        const auto dir = pending.takeLast();
+        if (!FileSafety::plainPath(dir)) { ++folder.skipped; continue; }
+        folder.directories << dir;
+        const auto items = QDir(dir).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System
+                                                   | QDir::NoDotAndDotDot, QDir::Unsorted);
+        for (const auto &item : items) {
+            if (item.isSymLink() || item.isJunction() || item.isShortcut()) {
+                ++folder.skipped;
+                continue;
+            }
+            if (item.isDir()) pending << item.absoluteFilePath();
+            else {
+                JunkFile file;
+                if (item.isFile() && FileSafety::snapshot(item, 0, file, true)) folder.files.append(file);
+                else ++folder.skipped;
+            }
+        }
+    }
+    return folder;
+}
+
+CleanReport AppResidue::removeFiles(const AppFolder &folder)
+{
+    CleanReport result;
+    for (const auto &file : folder.files) {
+        if (CleanEngine::isPathInside(file.path, folder.path) && FileSafety::removeUnchanged(file)) {
+            ++result.removedFiles;
+            result.bytesFreed += file.size;
+        } else ++result.failedFiles;
+    }
+    // 仅回收预览清单中的空目录，后来创建的文件不会被递归删除。
+    for (auto it = folder.directories.crbegin(); it != folder.directories.crend(); ++it)
+        if ((*it == folder.path || CleanEngine::isPathInside(*it, folder.path)) && FileSafety::removeEmpty(*it))
+            ++result.removedEmptyDirs;
+    return result;
+}
+
+RemovalPlan AppResidue::inspect(const InstalledApp &app, bool force)
+{
+    RemovalPlan plan;
+    plan.app = app;
+    plan.force = force;
+    const auto apps = Uninstaller::inventory(false);
+    if (!validRegistration(app, force, apps)) { plan.blocked = true; return plan; }
+    const auto install = installPath(app);
+    const auto parents = installParents();
+    const bool owned = dedicated(install, parents, app, apps);
+    QStringList candidates;
+    if (owned) candidates << install;
+    const QStringList dataRoots{QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation),
+                                QDir::homePath() + "/AppData/Roaming", qEnvironmentVariable("ProgramData")};
+    bool unique = safeName(app.name);
+    for (const auto &other : apps)
+        if (!Uninstaller::sameRegistration(app,other) && normalizedName(other.name) == normalizedName(app.name))
+            unique = false;
+    if (unique) {
+        for (const auto &base : dataRoots) {
+            if (base.isEmpty()) continue;
+            const auto root = QDir::cleanPath(base);
+            for (const auto &rel : {app.name, app.publisher + "/" + app.name}) {
+                if (rel != app.name && !safeName(app.publisher)) continue;
+                const auto path = root + "/" + rel;
+                if (dedicated(path,{root},app,apps)) candidates << path;
+            }
+        }
+    }
+    candidates.removeDuplicates();
+    for (const auto &dir : candidates)
+        if (QFileInfo(dir).isDir() && FileSafety::plainPath(dir)) plan.folders.append(collect(dir));
+
+    if (force) {
+        const auto branch = !app.user && app.view == 32 ? "Software\\WOW6432Node\\" : "Software\\";
+        addKey(plan, app.user ? RegHive::CurrentUser : RegHive::LocalMachine,
+               branch + QStringLiteral("Microsoft\\Windows\\CurrentVersion\\Uninstall\\") + app.key);
+        if (plan.registry.entries.isEmpty()) { plan.blocked = true; return plan; }
+    }
+    // 禁止按关键字模糊删除整个厂商分支。仅列出“厂商\产品”精确键和指向独占安装路径的引用。
+    if (unique && safeName(app.publisher)) {
+        const auto product = app.publisher + "\\" + app.name;
+        addKey(plan, RegHive::CurrentUser, "Software\\" + product);
+        addKey(plan, RegHive::LocalMachine, "Software\\" + product);
+        addKey(plan, RegHive::LocalMachine, "Software\\WOW6432Node\\" + product);
+    }
+    if (owned) {
+        plan.registry.entries += RegistryScanner::references(install).entries;
+    }
+    return plan;
+}
+
+RemovalResult AppResidue::remove(const RemovalPlan &plan, const QSet<QString> &folders,
+                                 const QSet<QString> &keys, const QString &backupRoot)
+{
+    RemovalResult result;
+    const auto apps = Uninstaller::inventory(false);
+    if (plan.blocked || !validRegistration(plan.app, plan.force, apps)) {
+        result.blocked = true;
+        return result;
+    }
+    result.registry = RegistryCleaner::clean(plan.registry, keys, backupRoot);
+    if (result.registry.failed) return result;
+    auto parents = installParents();
+    parents << QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+            << QDir::homePath() + "/AppData/Roaming" << QDir::cleanPath(qEnvironmentVariable("ProgramData"));
+    for (const auto &folder : plan.folders) {
+        if (!folders.contains(folder.path)) continue;
+        if (!dedicated(folder.path, parents, plan.app, apps)) {
+            ++result.files.failedFiles;
+            continue;
+        }
+        const auto report = removeFiles(folder);
+        result.files.removedFiles += report.removedFiles;
+        result.files.failedFiles += report.failedFiles + folder.skipped;
+        result.files.bytesFreed += report.bytesFreed;
+        result.files.removedEmptyDirs += report.removedEmptyDirs;
+    }
+    return result;
+}

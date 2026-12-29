@@ -1,0 +1,38 @@
+name: Windows removal lab
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tests/integration/**'
+      - '.github/workflows/removal.yml'
+      - 'src/core/AppResidue.*'
+      - 'src/core/Uninstaller.*'
+      - 'src/core/RegistryScanner.*'
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Qt for the test harness
+        shell: pwsh
+        run: |
+          python -m pip install aqtinstall
+          python -m aqt install-qt windows desktop 6.8.3 win64_mingw --archives qtbase -O C:\Qt
+          "C:\Qt\6.8.3\mingw_64\bin" >> $env:GITHUB_PATH
+      - name: Build against production removal code
+        shell: pwsh
+        working-directory: tests/integration
+        run: |
+          qmake integration.pro
+          mingw32-make -j4 release
+      - name: Verify upstream installers and removals
+        shell: pwsh
+        env:
+          LAB_ENVIRONMENT: ${{ runner.environment }}
+        run: ./tests/integration/run.ps1

@@ -1,0 +1,61 @@
+# 界面层源码清单（不含 main.cpp）：桌面程序 app.pro 与 GUI 自动化测试 gui_tests.pro 共用。
+
+QT += concurrent
+HEADERS += $$PWD/src/ui/RemovalDialog.h
+SOURCES += $$PWD/src/ui/RemovalDialog.cpp
+HEADERS += $$PWD/src/ui/DiskUsageView.h
+SOURCES += $$PWD/src/ui/DiskUsageView.cpp
+CONFIG += lrelease embed_translations
+TRANSLATIONS += $$PWD/i18n/cloudclean_en.ts
+
+HEADERS += $$PWD/src/ui/ToolsPages.h
+SOURCES += $$PWD/src/ui/ToolsPages.cpp
+
+HEADERS += \
+    $$PWD/src/app/AppPages.h \
+    $$PWD/src/app/Theme.h \
+    $$PWD/src/app/IconProvider.h \
+    $$PWD/src/app/TitleBar.h \
+    $$PWD/src/app/Sidebar.h \
+    $$PWD/src/app/MainWindow.h \
+    $$PWD/src/ui/widgets/UsageBar.h \
+    $$PWD/src/ui/widgets/BusyIndicator.h \
+    $$PWD/src/ui/widgets/MessageDialog.h \
+    $$PWD/src/ui/widgets/CheckDelegate.h \
+    $$PWD/src/ui/CleanPage.h \
+    $$PWD/src/ui/RegistryPage.h \
+    $$PWD/src/ui/HardwareContent.h \
+    $$PWD/src/ui/HardwareDetailWidget.h \
+    $$PWD/src/ui/HardwareOverviewWidget.h \
+    $$PWD/src/ui/HardwarePage.h \
+    $$PWD/src/ui/HistoryPage.h \
+    $$PWD/src/ui/AboutPage.h \
+    $$PWD/src/workers/CleanScanWorker.h \
+    $$PWD/src/workers/CleanWorker.h \
+    $$PWD/src/workers/RegistryScanWorker.h \
+    $$PWD/src/workers/RegistryCleanWorker.h \
+    $$PWD/src/workers/HardwareWorker.h
+
+SOURCES += \
+    $$PWD/src/app/Theme.cpp \
+    $$PWD/src/app/IconProvider.cpp \
+    $$PWD/src/app/TitleBar.cpp \
+    $$PWD/src/app/Sidebar.cpp \
+    $$PWD/src/app/MainWindow.cpp \
+    $$PWD/src/ui/widgets/UsageBar.cpp \
+    $$PWD/src/ui/widgets/BusyIndicator.cpp \
+    $$PWD/src/ui/widgets/MessageDialog.cpp \
+    $$PWD/src/ui/widgets/CheckDelegate.cpp \
+    $$PWD/src/ui/CleanPage.cpp \
+    $$PWD/src/ui/RegistryPage.cpp \
+    $$PWD/src/ui/HardwareContent.cpp \
+    $$PWD/src/ui/HardwareDetailWidget.cpp \
+    $$PWD/src/ui/HardwareOverviewWidget.cpp \
+    $$PWD/src/ui/HardwarePage.cpp \
+    $$PWD/src/ui/HistoryPage.cpp \
+    $$PWD/src/ui/AboutPage.cpp \
+    $$PWD/src/workers/CleanScanWorker.cpp \
+    $$PWD/src/workers/CleanWorker.cpp \
+    $$PWD/src/workers/RegistryScanWorker.cpp \
+    $$PWD/src/workers/RegistryCleanWorker.cpp \
+    $$PWD/src/workers/HardwareWorker.cpp
