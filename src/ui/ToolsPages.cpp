@@ -50,6 +50,7 @@ QHBoxLayout *header(QWidget *page, const QString &title, const QString &hint)
     layout->addWidget(description);
     auto *actions = new QWidget(page);
     actions->setObjectName("toolRow");
+    Theme::set(actions,"QWidget#toolRow { background: %SURFACE%; border-radius:10px; }");
     auto *bar = new QHBoxLayout(actions);
     bar->setContentsMargins(10,6,10,6);
     bar->setSpacing(12);

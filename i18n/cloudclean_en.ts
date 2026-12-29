@@ -2569,5 +2569,53 @@ Continue only if you trust this uninstaller.
       <source>默认关闭。开启后启动时检查新版本，下载和安装前仍会征求确认。</source>
       <translation>Off by default. When enabled, CloudClean checks at startup and asks before downloading and installing an update.</translation>
     </message>
+    <message>
+      <source>背景透明度</source>
+      <translation>Background transparency</translation>
+    </message>
+    <message>
+      <source>卡片透明度</source>
+      <translation>Card transparency</translation>
+    </message>
+    <message>
+      <source>动画速度</source>
+      <translation>Animation speed</translation>
+    </message>
+    <message>
+      <source>导入图片</source>
+      <translation>Import image</translation>
+    </message>
+    <message>
+      <source>使用内置背景</source>
+      <translation>Use built-in image</translation>
+    </message>
+    <message>
+      <source>图片 (*.png *.jpg *.jpeg *.bmp)</source>
+      <translation>Images (*.png *.jpg *.jpeg *.bmp)</translation>
+    </message>
+    <message>
+      <source>无法读取图片。请选择有效的 PNG、JPEG 或 BMP 文件，最大 32 MB、3200 万像素，单边不超过 16384 像素。</source>
+      <translation>Choose a valid PNG, JPEG or BMP file up to 32 MB and 32 megapixels, with neither side over 16384 pixels.</translation>
+    </message>
+    <message>
+      <source>无法保存主题，请检查配置目录的写入权限和磁盘空间。</source>
+      <translation>Could not save the theme. Check folder permissions and free disk space.</translation>
+    </message>
+    <message>
+      <source>背景清晰度</source>
+      <translation>Resolution</translation>
+    </message>
+    <message>
+      <source>自动（最高 4K）</source>
+      <translation>Auto (up to 4K)</translation>
+    </message>
+    <message>
+      <source>最高 1440p</source>
+      <translation>Up to 1440p</translation>
+    </message>
+    <message>
+      <source>最高 1080p</source>
+      <translation>Up to 1080p</translation>
+    </message>
   </context>
 </TS>

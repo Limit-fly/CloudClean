@@ -1,4 +1,4 @@
-# 云净清理 CloudClean（v1.6.0 · Windows）
+# 云净清理 CloudClean（v1.7.0 · Windows）
 
 Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理和硬件检测工具，使用 **C++17 + Qt 6.12.0（MinGW 64 位）** 开发。
 
@@ -9,7 +9,23 @@ Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理
 
 项目源代码按 [GNU GPL 3.0](LICENSE)（SPDX: GPL-3.0-only）发布。请从 [GitHub Releases](https://github.com/Limit-fly/CloudClean/releases) 获取发布包。仓库不包含本机扫描结果、私有测试数据和生成的二进制文件。
 
-## v1.6.0 外观与动效
+## v1.7.0 动态主题与高清背景
+
+![动态主题自定义设置](docs/themes/dynamic.png)
+
+打开 **外观设置 → 动态主题**，拖动滑块即可预览。点击“应用主题”保存，取消或关闭会还原之前的画面。
+
+| 选项 | 设置与效果 |
+| --- | --- |
+| 背景透明度 | 0% 至 100%。数值越高，插画越淡，动效保持独立。 |
+| 卡片透明度 | 0% 至 35%。提高透明度可以看到更多背景，文字、菜单、更新对话框保持清晰。 |
+| 动画速度 | 0.25× 至 2.00×。改变时间进度，不增加每秒刷新次数。 |
+| 背景清晰度 | 自动按窗口物理像素渲染，最高约 4K。可降低到 1440p 或 1080p 的像素预算。 |
+| 导入图片 | PNG、JPEG、BMP，每张最多 32 MB、3200 万像素，单边最多 16384 像素。更换动态主题可以保留图片并切换特效。 |
+
+软件按比例居中裁切，使用显示器缩放比例，在切换屏幕或调整窗口后异步重建清晰底图。内置插画原始分辨率为 1983×793，放大时使用双三次插值。希望在 4K 屏上显示原生细节时，可导入 3840×2160 的图片。
+
+导入的图片只在本机处理。应用后，软件会在设置目录保存一份最长边不超过 5120 像素、总像素约 830 万以内的副本。深色和浅色各自保存设置及图片。点击“使用内置背景”并应用会移除相应副本，原文件保留。
 
 ![全窗口动态主题 · 月下疾影](docs/themes/panorama.jpg)
 
@@ -28,9 +44,12 @@ Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理
 
 ## 安装与更新
 
+- [单文件安装版 EXE](https://github.com/Limit-fly/CloudClean/releases/download/v1.7.0/CloudClean-1.7.0-win64-setup.exe) 支持简体中文和英文，可离线安装到当前用户目录，默认创建开始菜单入口，可选桌面快捷方式。可在 Windows 已安装应用中卸载，用户配置和备份保留。
+- [便携版 ZIP](https://github.com/Limit-fly/CloudClean/releases/download/v1.7.0/CloudClean-1.7.0-win64.zip) 完整解压后直接运行。在线更新仍使用 ZIP，安装版和便携版的应用程序文件相同。
+
 - **启动检查默认关闭**，从旧版升级后也需要重新勾选。左侧 **设置 → 软件更新** 可开启「自动更新（启动时检查）」或直接点击「检查更新」。关于页也保留手动入口。发现新版本时可以选择稍后再说，只有确认“更新并重启”后才开始下载。
 - 校验并解压到安装目录下的临时文件夹，退出旧进程后逐项备份、替换并重启。遇到文件占用或新版启动失败时尝试恢复旧版。详见[更新流程和回滚限制](docs/windows-integration.md#在线更新)。
-- **如果旧版弹出黑色更新框**，请关闭弹窗并退出旧程序，完整解压 v1.6.0 到可写的新目录，打开新目录中的 CloudClean.exe。v1.3.0 或更早版本也请手动升级。请保留 CloudClean.Update.exe 及所有依赖。建议使用独立目录，避免放在需要提权的位置。
+- **如果旧版弹出黑色更新框**，请关闭弹窗并退出旧程序，完整解压 v1.7.0 到可写的新目录，打开新目录中的 CloudClean.exe。v1.3.0 或更早版本也请手动升级。请保留 CloudClean.Update.exe 及所有依赖。建议使用独立目录，避免放在需要提权的位置。
 - 在左侧 **外观设置** 预览主题，切换深浅模式，调整强调色、顶栏颜色及圆角。点击“应用主题”保存，取消会恢复原设置。为保证文字可读性，程序会调整过亮的按钮或顶栏颜色。
 
 | 云净伙伴 · 浅色 | 云朵红 · 浅色 |
@@ -78,9 +97,9 @@ node scripts/make-gallery.cjs
 
 ## 二、快速开始
 
-### 1. 直接运行（推荐）
+### 1. 使用便携版
 
-可直接运行 `dist/CloudClean/` 内的程序，或完整解压 `dist/CloudClean-1.6.0-win64.zip` 后运行。请保留同目录下的 Qt 运行库与平台插件。
+可直接运行 `dist/CloudClean/` 内的程序，或完整解压 `dist/CloudClean-1.7.0-win64.zip` 后运行。请保留同目录下的 Qt 运行库与平台插件。
 
 ```text
 双击  scripts\run.bat        （等价于运行 dist\CloudClean\CloudClean.exe）
@@ -113,6 +132,8 @@ mingw32-make -j4 release
 ```
 
 使用 Qt 6.12.0 + MinGW 13.1 时，可运行 `scripts/package.ps1` 自动制作包含许可说明的发布压缩包。其他环境可使用 Qt 的 <code>windeployqt --release</code> 处理生成的可执行程序及运行库，或在 Git Bash 中运行 <code>bash scripts/deploy.sh</code>。需安装 Qt Concurrent、SVG、Test 和 Linguist 工具。
+
+单文件安装版使用 [Inno Setup](https://jrsoftware.org/) 7.1.1 构建。先执行 scripts/package.ps1，再运行 scripts/build-installer.ps1。若 ISCC.exe 不在 PATH 或 build/inno7 目录中，可用 -Compiler 指定路径。独立测试账户可执行 tests/installer/run.ps1 验证安装、覆盖、启动及卸载，使用 -PreviousSetup 指定旧版安装包以测试跨版本升级。
 
 构建产物：
 

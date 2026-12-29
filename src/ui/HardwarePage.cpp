@@ -75,6 +75,7 @@ void HardwarePage::buildUi()
     // ---------------- 子标签栏 ----------------
     m_tabs = new QTabBar(headerArea);
     m_tabs->setObjectName(QStringLiteral("hwTabs"));
+    Theme::set(m_tabs,"QTabBar#hwTabs { background: %SURFACE%; border-radius:10px; }");
     m_tabs->setDrawBase(false);
     m_tabs->setExpanding(false);
     m_tabs->setUsesScrollButtons(false);
@@ -92,6 +93,7 @@ void HardwarePage::buildUi()
     // ---------------- 内容堆叠 ----------------
     m_stack = new QStackedWidget(this);
     m_stack->setObjectName("hardwareStage");
+    Theme::set(m_stack,"QStackedWidget#hardwareStage { background: %SURFACE%; border-radius:10px; }");
 
     // 0：加载中占位页
     auto *loadingPage = new QWidget(m_stack);

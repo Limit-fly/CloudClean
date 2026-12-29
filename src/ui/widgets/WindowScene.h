@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include <QElapsedTimer>
+#include <QFutureWatcher>
 #include <QPixmap>
 #include <QTimer>
 #include <QWidget>
@@ -10,6 +11,7 @@ class WindowScene final : public QWidget {
     Q_OBJECT
 public:
     explicit WindowScene(QWidget *parent);
+    QSize backdropSize() const { return m_backdrop.size(); }
     bool running() const { return m_timer.isActive(); }
 protected:
     bool event(QEvent *) override;
@@ -18,9 +20,13 @@ protected:
 private:
     void sync();
     void tick();
+    void rebuild();
+    QTimer m_settle;
+    QFutureWatcher<QImage> m_render;
+    quint64 m_request=0, m_pending=0;
     QTimer m_timer;
     QElapsedTimer m_elapsed;
-    qint64 m_time = 0;
+    double m_time = 0;
     QPixmap m_backdrop;
     QImage m_effects, m_next;
 };

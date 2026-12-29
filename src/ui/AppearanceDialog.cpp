@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "ui/AppearanceDialog.h"
+#include "ui/SceneControls.h"
+#include "ui/widgets/MessageDialog.h"
+#include <QSettings>
 #include "app/Theme.h"
 #include "ui/widgets/ThemeCanvas.h"
 #include <QButtonGroup>
@@ -98,7 +101,7 @@ public:
 AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QDialog(parent)
 {
     setWindowTitle(QCoreApplication::translate("CloudClean","外观设置"));
-    setMinimumWidth(752);
+    setMinimumWidth(788);
     const auto initial = Theme::current();
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(22,18,22,18);
@@ -132,7 +135,11 @@ AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QD
     auto *preview=new ThemeCanvas(ThemeCanvas::Preview,live);
     preview->setObjectName("scenePreview");
     preview->setFixedHeight(185);
-    animation->addWidget(preview);
+    auto *studio=new QHBoxLayout;
+    auto *controls=new SceneControls(live);
+    studio->addWidget(preview,5);
+    studio->addWidget(controls,4);
+    animation->addLayout(studio);
     auto *grid=new QGridLayout;
     animation->addLayout(grid);
     auto *group = new QButtonGroup(this);
@@ -189,6 +196,7 @@ AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QD
 
     const auto sync = [=] {
         const auto o=Theme::current();
+        controls->sync();
         accent->setIcon(sample(o.accent.isValid()?o.accent:Theme::swatch(o.preset,false)));
         header->setIcon(sample(o.header.isValid()?o.header:Theme::swatch(o.preset,true)));
         const QSignalBlocker block(radius);
@@ -197,11 +205,11 @@ AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QD
     };
     sync();
     // 深浅各自维护草稿。只在点“应用主题”时写入，切换标签和预览均可撤销。
-    m_modes[0]=Theme::profile(settings,false);
-    m_modes[1]=Theme::profile(settings,true);
+    m_modes[!initial.dark]=Theme::profile(settings,!initial.dark);
     m_modes[initial.dark]=initial;
     for (int i=0;i<2;++i) {
         m_tabs[i][0].dark=m_tabs[i][1].dark=bool(i);
+        m_tabs[i][0].scene=m_tabs[i][1].scene=m_modes[i].scene;
         m_tabs[i][0].preset=i?3:0;
         m_tabs[i][1].preset=i?7:4;
         m_tabs[i][m_modes[i].preset>=Theme::traditionalCount]=m_modes[i];
@@ -213,8 +221,9 @@ AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QD
         tabs->setCurrentIndex(Theme::dynamic()?1:0);
         sync();
     };
-    auto select = [=](int i) {
+    auto select = [=](int i,bool defaults) {
         Theme::Options o;
+        if (!defaults) o.scene=Theme::current().scene;
         o.preset=i;
         o.dark=dark->isChecked();
         o.motion=motion->isChecked();
@@ -222,16 +231,17 @@ AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QD
         Theme::apply(o);
         syncUi();
     };
-    connect(group,&QButtonGroup::idClicked,this,select);
+    connect(group,&QButtonGroup::idClicked,this,[=](int id){ select(id,false); });
     connect(tabs,&QTabWidget::currentChanged,this,[=](int tab){
         const auto old=Theme::current();
         m_tabs[old.dark][Theme::dynamic()]=old;
         auto next=m_tabs[old.dark][tab];
         next.motion=motion->isChecked();
+        next.scene=old.scene;
         Theme::apply(next);
         syncUi();
     });
-    connect(reset,&QPushButton::clicked,this,[=]{ select(group->checkedId()); });
+    connect(reset,&QPushButton::clicked,this,[=]{ select(group->checkedId(),true); });
     connect(dark,&QCheckBox::toggled,this,[=](bool checked) {
         m_modes[!checked]=Theme::current();
         m_tabs[!checked][Theme::dynamic()]=m_modes[!checked];
@@ -240,8 +250,8 @@ AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QD
         Theme::apply(o);
         syncUi();
     });
-    connect(motion,&QCheckBox::toggled,this,[](bool enabled) {
-        auto o=Theme::current(); o.motion=enabled; Theme::apply(o);
+    connect(motion,&QCheckBox::toggled,this,[controls](bool enabled) {
+        auto o=Theme::current(); o.motion=enabled; Theme::apply(o); controls->sync();
     });
     connect(radius,&QSlider::valueChanged,this,[=](int r) {
         auto o=Theme::current(); o.radius=r; Theme::apply(o); sync();
@@ -254,11 +264,34 @@ AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QD
     });
     // 关闭窗口或取消时还原完整配色，只有明确点击应用才保存。
     connect(cancel,&QPushButton::clicked,this,&QDialog::reject);
-    connect(save,&QPushButton::clicked,this,&QDialog::accept);
+    connect(save,&QPushButton::clicked,this,&AppearanceDialog::accept);
+    m_settings=settings;
+    m_original[0]=m_modes[0].scene.storedName;
+    m_original[1]=m_modes[1].scene.storedName;
     connect(this,&QDialog::rejected,this,[=]{ Theme::apply(initial); });
-    connect(this,&QDialog::accepted,this,[=]{
-        const auto o=Theme::current();
-        Theme::storeProfile(settings,m_modes[!o.dark]);
-        Theme::save(settings,o);
-    });
+}
+
+void AppearanceDialog::accept()
+{
+    const auto active=Theme::current();
+    m_modes[active.dark]=active;
+    // 先将两种模式的新图写到独立文件，再切换配置。任何一步失败都保留旧图。
+    auto day=m_modes[0], night=m_modes[1];
+    const auto warn=[this] {
+        MessageDialog::info(this,windowTitle(),QCoreApplication::translate("CloudClean",
+            "无法保存主题，请检查配置目录的写入权限和磁盘空间。"));
+    };
+    if (!day.scene.stage(m_settings) || !night.scene.stage(m_settings)) {
+        if (m_modes[0].scene.storedName.isEmpty()) SceneStyle::discard(m_settings,day.scene.storedName);
+        warn();
+        return;
+    }
+    Theme::storeProfile(m_settings,active.dark ? day : night);
+    Theme::save(m_settings,active.dark ? night : day);
+    QSettings saved(m_settings,QSettings::IniFormat);
+    saved.sync();
+    if (saved.status()!=QSettings::NoError) { warn(); return; }
+    for (const auto &old:m_original)
+        if (old!=day.scene.storedName && old!=night.scene.storedName) SceneStyle::discard(m_settings,old);
+    QDialog::accept();
 }

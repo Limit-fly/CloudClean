@@ -23,5 +23,6 @@ private:
     Role m_role;
     QTimer m_timer;
     QElapsedTimer m_clock, m_jump;
+    double m_seconds=0;
     QPixmap m_buddy;
 };

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/SceneStyle.h"
 #include <QColor>
 #include <QIcon>
 #include <QString>
@@ -19,6 +20,7 @@ struct Options {
     bool motion = true;
     QColor accent, header; // 无效值表示沿用预设
     int radius = -1;
+    SceneStyle scene;
 };
 inline constexpr int traditionalCount = 4;
 inline constexpr int presetCount = 12;
@@ -30,6 +32,7 @@ QString series(int index);
 void load(const QString &settings);
 void save(const QString &settings, const Options &options);
 void apply(const Options &options);
+void previewScene(SceneStyle scene);
 void set(QWidget *widget, const QString &source);
 QIcon icon(const QString &name,int size,const QColor &base);
 void labelIcon(QLabel *label,const QString &name,int size,const QColor &base);

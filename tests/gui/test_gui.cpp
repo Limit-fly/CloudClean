@@ -14,9 +14,12 @@
 #include <QApplication>
 #include <QCheckBox>
 #include "ui/AppearanceDialog.h"
+#include "ui/SceneControls.h"
+#include <QSlider>
 #include "ui/UpdatePanel.h"
 #include "app/AppPages.h"
 #include "ui/widgets/WindowScene.h"
+#include "ui/widgets/SceneRaster.h"
 #include <QStackedWidget>
 #include <QProgressDialog>
 #ifdef Q_OS_WIN
@@ -334,6 +337,94 @@ int main(int argc, char *argv[])
         QTest::qWait(200);
         check(buddy->isVisible() && before!=buddy->grab().toImage(),QStringLiteral("A 方案互动小伙伴响应点击"));
     }
+    {
+        QTemporaryDir tmp;
+        const auto file=tmp.filePath("settings.ini");
+        const auto photo=tmp.filePath("我的背景.png");
+        check(SceneRaster::target({1920,1080},1,0)==QSize(1920,1080)
+              && SceneRaster::target({1280,720},1.5,0)==QSize(1920,1080)
+              && SceneRaster::target({1920,1080},2,0)==QSize(3840,2160)
+              && SceneRaster::target({3840,2160},2,0)==QSize(3840,2160)
+              && SceneRaster::target({3840,2160},1,1440)==QSize(2560,1440)
+              && SceneRaster::target({3840,2160},1,1080)==QSize(1920,1080),
+              QStringLiteral("按实际像素适配 100%、150%、200% 显示缩放和清晰度上限"));
+        const auto art=ThemeCanvas::background(4).toImage();
+        check(art.width()==1983 && art.height()==793,QStringLiteral("整窗渲染保留内置插画原始像素"));
+        {
+            QElapsedTimer rasterTimer;
+            rasterTimer.start();
+            const auto rendered=SceneRaster::render(art,{3840,2160},{1920,1080},false);
+            qWarning()<<"4K raster ms"<<rasterTimer.elapsed();
+            check(rendered.size()==QSize(3840,2160) &&
+                rendered.pixel(1600,1000)!=rendered.pixel(2200,1000),QStringLiteral("4K 高清背景真实渲染"));
+        }
+        QImage sample(3840,2160,QImage::Format_RGB32);
+        sample.fill(QColor("#1C3954"));
+        QPainter paint(&sample);
+        paint.fillRect(1920,0,1920,2160,QColor("#F6E4DB"));
+        paint.end();
+        check(sample.save(photo) && SceneStyle::decode(photo).size()==QSize(3840,2160),
+              QStringLiteral("导入中文路径原生 4K 图片，不损失分辨率"));
+        for(const auto &suffix:{"bmp","jpg"}) {
+            const auto path=tmp.filePath("image."+QString(suffix));
+            check(sample.save(path) && !SceneStyle::decode(path).isNull(),QStringLiteral("导入 %1").arg(suffix));
+        }
+        const auto initial=Theme::current();
+        for (bool save:{false,true}) {
+            AppearanceDialog dialog(file,&window);
+            dialog.show();
+            dialog.findChild<QTabWidget *>("themeTabs")->setCurrentIndex(1);
+            auto *controls=dialog.findChild<SceneControls *>();
+            auto *preview=dialog.findChild<ThemeCanvas *>("scenePreview");
+            QTest::qWait(100);
+            auto *bg=dialog.findChild<QSlider *>("sceneBackground");
+            auto *card=dialog.findChild<QSlider *>("sceneCard");
+            auto *speed=dialog.findChild<QSlider *>("sceneSpeed");
+            auto *motion=dialog.findChild<QCheckBox *>("motionEnabled");
+            motion->click();
+            const auto before=window.grab().toImage();
+            check(controls->importPicture(photo) && window.grab().toImage()!=before,
+                  QStringLiteral("自定义图片即时预览到主窗口"));
+            const auto picture=preview->grab().toImage();
+            bg->setValue(32);
+            const auto faded=preview->grab().toImage();
+            auto *treeCard=window.findChild<QFrame *>("treeCard");
+            const auto style=treeCard->styleSheet();
+            card->setValue(13);
+            check(picture!=faded && faded!=preview->grab().toImage() && treeCard->styleSheet()!=style,
+                  QStringLiteral("背景和卡片滑块分别实时预览，未应用也能看到变化"));
+            motion->click();
+            speed->setValue(155);
+            dialog.findChild<QComboBox *>("sceneQuality")->setCurrentIndex(1);
+            check(Theme::current().scene.rate()==1.55 && speed->isEnabled() && card->maximum()==35,
+                  QStringLiteral("动画倍速独立于刷新率，文字区域限制最大透明度"));
+            dialog.findChild<QPushButton *>("preset6")->click();
+            auto *dark=dialog.findChild<QCheckBox *>("darkMode");
+            dark->click();
+            check(Theme::current().scene.picture.isNull(),QStringLiteral("深浅模式独立配置背景"));
+            dark->click();
+            check(!controls->importPicture(tmp.filePath("missing.png")) && !Theme::current().scene.picture.isNull(),
+                  QStringLiteral("更换动效和导入失败均保留原图"));
+            if (!save) {
+                dialog.reject();
+                check(Theme::current().preset==initial.preset && Theme::current().scene.picture.isNull() &&
+                    QDir(tmp.path()).entryList({"scene-*.png"}).isEmpty(),QStringLiteral("取消预览恢复原主题且不留下副本"));
+            } else dialog.accept();
+        }
+        QFile::rename(photo,tmp.filePath("moved.png"));
+        Theme::load(file);
+        const auto saved=Theme::current().scene;
+        check(saved.picture.size()==QSize(3840,2160) && saved.limit==1440 && saved.card==13 && saved.background==32 && saved.speed==155
+              && Theme::current().preset==6,QStringLiteral("应用后重载设置，移动原图不影响背景"));
+        {
+            AppearanceDialog dialog(file,&window);
+            findButtonByPrefix(&dialog,"使用内置背景")->click();
+            dialog.accept();
+        }
+        check(Theme::profile(file,false).scene.picture.isNull() && QFileInfo::exists(tmp.filePath("moved.png"))
+              && !QFileInfo::exists(tmp.filePath(saved.storedName)),QStringLiteral("恢复内置背景，仅移除应用副本"));
+        Theme::apply(initial);
+    }
     for(int i=4;i<Theme::presetCount;++i){
         const auto id=QString::number(i);
         AppearanceDialog dialog(configFile,&window);
@@ -345,10 +436,18 @@ int main(int argc, char *argv[])
         dialog.findChild<QPushButton *>("preset"+id)->click();
         auto *preview=dialog.findChild<ThemeCanvas *>("scenePreview");
         QTest::qWait(110);
+        auto *backdrop=window.findChild<WindowScene *>();
+        check(waitFor([&]{return backdrop->backdropSize()==SceneRaster::target(window.size(),
+                      window.devicePixelRatioF(),0);},3500),
+              QStringLiteral("异步背景缓存达到窗口物理分辨率 %1").arg(i));
+        // Windows 在切换模态窗口时可能先发送失焦事件。只有前台预览才应该播放。
+        dialog.activateWindow();
+        const bool active=QTest::qWaitForWindowActive(&dialog,2500);
         const auto first=preview->grab().toImage();
-        QTest::qWait(120);
-        check(Theme::current().preset==i && !ThemeCanvas::background(i).isNull() &&
-              preview->isVisible() && first!=preview->grab().toImage(),
+        const bool moving=waitFor([&]{return first!=preview->grab().toImage();},1200);
+        if (!active || !moving) qWarning()<<"Preview"<<i<<"active"<<active<<"moving"<<moving;
+        check(active && Theme::current().preset==i && !ThemeCanvas::background(i).isNull() &&
+              preview->isVisible() && moving,
               QStringLiteral("动态主题资源可用，画面随时间变化 %1").arg(i));
         if (capture) {
             constexpr quint64 gb=1ULL<<30;
@@ -995,7 +1094,17 @@ int main(int argc, char *argv[])
         {
             AppearanceDialog dialog(configFile,&window);
             auto *tabs=dialog.findChild<QTabWidget *>("themeTabs");
+            if (capture) {
+                dialog.show();
+                tabs->setCurrentIndex(1);
+                QTest::qWait(120);
+                dialog.grab().save("build/gallery15/picker-en.png");
+                dialog.reject();
+            }
             check(tabs->tabText(0)=="Traditional themes" && tabs->tabText(1)=="Dynamic themes"
+                  && findButtonByPrefix(&dialog,"Import image") && findButtonByPrefix(&dialog,"Use built-in image")
+                  && dialog.findChild<QSlider *>("sceneSpeed")->accessibleName()=="Animation speed"
+                  && dialog.findChild<QComboBox *>("sceneQuality")->itemText(0)=="Auto (up to 4K)"
                   && Theme::presetName(7)=="Moonlit Dash",QStringLiteral("动态和传统主题标签英文切换"));
         }
         auto *englishModes = window.findChild<QComboBox *>("uninstallMode");

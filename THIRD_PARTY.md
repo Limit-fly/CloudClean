@@ -9,3 +9,5 @@ The portable Windows archive dynamically loads the following unmodified librarie
 - MinGW-w64 runtime and winpthreads. See the bundled notices and [upstream source](https://sourceforge.net/projects/mingw-w64/files/).
 
 The Windows integration tests download upstream application installers only inside disposable Windows VMs. These programs and the BCU, WinDirStat and BleachBit projects are not bundled with CloudClean. See [implementation references](docs/windows-integration.md).
+
+The single-file Windows installer is built using [Inno Setup](https://jrsoftware.org/) 7.1.1, copyright Jordan Russell and Martijn Laan. Its installer and uninstaller retain their original notices. The portable ZIP does not include Inno Setup.

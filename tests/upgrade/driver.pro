@@ -12,5 +12,5 @@ MOC_DIR = $$DESTDIR/moc
 SRC = $$PWD/../../src
 INCLUDEPATH += $$SRC
 SOURCES += $$PWD/driver.cpp $$SRC/core/ReleaseClient.cpp $$SRC/core/UpdateJob.cpp $$SRC/core/FileSafety.cpp
-SOURCES += $$SRC/ui/UpdatePanel.cpp $$SRC/ui/widgets/MessageDialog.cpp $$SRC/app/Theme.cpp $$SRC/app/IconProvider.cpp
+SOURCES += $$SRC/ui/UpdatePanel.cpp $$SRC/ui/widgets/MessageDialog.cpp $$SRC/app/Theme.cpp $$SRC/app/SceneStyle.cpp $$SRC/app/IconProvider.cpp
 HEADERS += $$SRC/core/ReleaseClient.h $$SRC/core/UpdateJob.h $$SRC/ui/UpdatePanel.h $$SRC/ui/widgets/MessageDialog.h

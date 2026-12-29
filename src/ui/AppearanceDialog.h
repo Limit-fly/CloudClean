@@ -5,7 +5,9 @@
 class AppearanceDialog final : public QDialog {
 public:
     AppearanceDialog(const QString &settings,QWidget *parent);
+    void accept() override;
 private:
+    QString m_settings, m_original[2];
     Theme::Options m_modes[2];
     Theme::Options m_tabs[2][2];
 };

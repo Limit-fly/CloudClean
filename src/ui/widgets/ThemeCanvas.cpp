@@ -194,11 +194,24 @@ void atmosphere(QPainter &p,int id,double w,double h,double seconds)
 QPixmap ThemeCanvas::background(int id)
 {
     QPixmap result;
+    const auto custom=Theme::current().scene.picture;
+    if (!custom.isNull() && id==Theme::current().preset) {
+        const auto key="picture-"+QString::number(custom.cacheKey());
+        if (!QPixmapCache::find(key,&result)) {
+            // 自定义大图由整窗渲染器直接读取。这里仅缓存小预览，避免每帧转换 4K 图片。
+            auto size=custom.size();
+            if (size.width()>1280 || size.height()>1280) size.scale(1280,1280,Qt::KeepAspectRatio);
+            result=QPixmap::fromImage(custom.scaled(size.expandedTo({1,1}),Qt::IgnoreAspectRatio,Qt::SmoothTransformation));
+            QPixmapCache::insert(key,result);
+        }
+        return result;
+    }
     const auto path=QStringLiteral(":/brand/scenes/%1.jpg").arg(id);
     if (!QPixmapCache::find(path,&result)) {
         const QPixmap original(path);
         if (!original.isNull()) {
-            result=original.scaledToWidth(1000,Qt::SmoothTransformation);
+            // 大图保持原始像素，缩略图由预设按钮单独解码。
+            result=original;
             QPixmapCache::insert(path,result);
         }
     }
@@ -220,8 +233,12 @@ void ThemeCanvas::panorama(QPainter &p,const QRectF &area,int id,double seconds)
     if (!image.isNull()) {
         const double k=qMax(w/image.width(),h/image.height());
         const QSizeF size(image.width()*k,image.height()*k);
+        const auto o=Theme::current();
+        p.fillRect(QRectF(0,0,w,h),o.dark ? QColor("#081224") : QColor("#F7FBFF"));
+        p.setOpacity(1.-o.scene.background/100.);
         p.drawPixmap(QRectF((w-size.width())/2,(h-size.height())/2,size.width(),size.height()),image,image.rect());
-        motion(p,id,w,h,seconds);
+        p.setOpacity(1.);
+        if (o.motion) motion(p,id,w,h,seconds);
     }
     p.restore();
 }
@@ -238,8 +255,14 @@ ThemeCanvas::ThemeCanvas(Role role,QWidget *parent) : QWidget(parent),m_role(rol
         setAttribute(Qt::WA_TransparentForMouseEvents);
     }
     m_timer.setInterval(50);
+    connect(qApp,&QApplication::applicationStateChanged,this,[this] {
+        if (m_role==Preview) sync();
+    });
     connect(&m_timer,&QTimer::timeout,this,[this] {
         if (window()->isMinimized() || !isVisible()) { m_timer.stop(); return; }
+        // 累计相位，调速时画面连续，不因倍速提高刷新率。
+        const auto dt=qMin<qint64>(m_clock.restart(),150);
+        m_seconds+=dt*.001*(Theme::dynamic()?Theme::current().scene.rate():1.);
         update();
     });
     setProperty("themeCanvas",true);
@@ -252,7 +275,9 @@ void ThemeCanvas::sync()
     const bool available=m_role==Preview || o.preset==0;
     if (m_role!=Preview) setVisible(available);
     if (m_role==Mascot) setCursor(o.motion ? Qt::PointingHandCursor : Qt::ArrowCursor);
-    if (available && o.motion && isVisible() && !window()->isMinimized()) m_timer.start();
+    m_timer.setInterval(Theme::dynamic()?84:50);
+    if (available && o.motion && isVisible() && !window()->isMinimized() &&
+        (m_role!=Preview || QApplication::applicationState()==Qt::ApplicationActive)) m_timer.start();
     else m_timer.stop();
     update();
 }
@@ -279,7 +304,7 @@ void ThemeCanvas::paintEvent(QPaintEvent *)
     QPainter p(this);
     p.setRenderHints(QPainter::Antialiasing|QPainter::SmoothPixmapTransform);
     const auto opts=Theme::current();
-    const double time=opts.motion ? m_clock.elapsed()*.001 : 0.;
+    const double time=opts.motion ? m_seconds : 0.;
     const int w=width(), h=height();
     if (m_role==Mascot) {
         const double phase=m_jump.isValid() && opts.motion ? qMin(1.,m_jump.elapsed()/690.) : 1.;
@@ -322,4 +347,16 @@ void ThemeCanvas::paintEvent(QPaintEvent *)
         return;
     }
     panorama(p,area,opts.preset,time);
+    // 示例卡片与功能页采用相同的透明度和文字颜色，可直接对照前后层次。
+    if (m_role==Preview) {
+        auto card=opts.dark ? QColor("#0D182A") : QColor(Qt::white);
+        card.setAlpha(opts.scene.alpha());
+        p.setPen(Qt::NoPen);
+        p.setBrush(card);
+        const QRectF tile(12,h-58,qMin(w-24,222),46);
+        p.drawRoundedRect(tile,Theme::corners(),Theme::corners());
+        p.setPen(Theme::color(Theme::kText));
+        auto font=p.font(); font.setBold(true); p.setFont(font);
+        p.drawText(tile.adjusted(14,0,-10,0),Qt::AlignLeft|Qt::AlignVCenter,Theme::presetName(opts.preset));
+    }
 }

@@ -50,18 +50,24 @@ QColor action() {
 QString mapped(QString source)
 {
     // 透明度仅作用于承载内容的卡片。菜单、输入框和更新对话框保持实色。
+    const bool surface=source.contains("%SURFACE%");
     if (Theme::dynamic()) {
+        const int alpha=active.scene.alpha();
         const QString rgb=active.dark ? "13,24,42," : "255,255,255,";
+        if (surface) source.replace("%SURFACE%","rgba("+rgb+QString::number(alpha)+")");
         if ((source.startsWith("QFrame#") && !source.startsWith("QFrame#dialogCard"))
             || source.startsWith("QTreeWidget{"))
-            source.replace("background: #FFFFFF;", "background: rgba("+rgb+"190);");
+            source.replace("background: #FFFFFF;", "background: rgba("+rgb+QString::number(alpha)+");");
         if (source.startsWith("QFrame#summaryCard")) {
             static const QRegularExpression summary("background: qlineargradient[^;]+;");
+            const auto edge=QString::number(160+alpha*95/255);
+            const auto center=QString::number(qMax(15,255-8*active.scene.card));
             source.replace(summary,QString("background: qlineargradient(x1:0,y1:0,x2:1,y2:0,"
-                "stop:0 rgba(%RGB%235),stop:0.36 rgba(%RGB%222),stop:0.55 rgba(%RGB%45),"
-                "stop:0.74 rgba(%RGB%222),stop:1 rgba(%RGB%235));").replace("%RGB%",rgb));
+                "stop:0 rgba(%1%2),stop:0.39 rgba(%1%2),stop:0.55 rgba(%1%3),"
+                "stop:0.74 rgba(%1%2),stop:1 rgba(%1%2));").arg(rgb,edge,center));
         }
     }
+    if (surface) source.replace("%SURFACE%","transparent");
     const bool hero = source.contains("QFrame#heroCard") || source.contains("QFrame#aboutHero");
     static const QRegularExpression hex("#[a-fA-F0-9]{6}(?![a-zA-Z0-9])");
     QString out;
@@ -150,6 +156,8 @@ QColor Theme::ink(const QColor &base)
 void Theme::set(QWidget *widget,const QString &source)
 {
     widget->setProperty("themeSource",source);
+    widget->setProperty("themeCard",source.contains("%SURFACE%") ||
+        source.startsWith("QFrame#") || source.startsWith("QTreeWidget{"));
     widget->setStyleSheet(mapped(source));
 }
 // 图标按绘制时的主题取色，保留原有树节点和选择状态。
@@ -184,6 +192,7 @@ void Theme::labelIcon(QLabel *label,const QString &name,int size,const QColor &b
 void Theme::apply(const Options &options)
 {
     active=options;
+    active.scene.normalize();
     active.preset=qBound(0,active.preset,presetCount-1);
     active.radius=qBound(-1,active.radius,16);
     QPalette pal = qApp->style()->standardPalette();
@@ -205,12 +214,31 @@ void Theme::apply(const Options &options)
         if (auto *label=qobject_cast<QLabel *>(w); label && label->property("themeGlyph").isValid())
             label->setPixmap(IconProvider::pixmap(label->property("themeGlyph").toString(),
                 label->property("themeSize").toInt(),ink(label->property("themeTint").value<QColor>())));
-        if (w->property("themeCanvas").toBool())
+        if (w->property("themeCanvas").toBool()) {
             w->setProperty("sceneState",active.preset*4+int(active.motion)*2+int(active.dark));
+            w->setProperty("scenePicture",active.scene.picture.cacheKey());
+            w->setProperty("sceneLimit",active.scene.limit);
+        }
         if (w->property("themeGap").toBool()) w->setVisible(active.preset!=0);
         if (w->objectName()=="summaryCard" && w->property("illustrated").toBool())
             w->setFixedHeight(dynamic() ? 100 : (active.preset==0 ? 102 : 86));
         w->update();
+    }
+}
+// 拖动时不重设全局样式、字体或图标。只刷新画布和需要重新合成的卡片。
+void Theme::previewScene(SceneStyle scene)
+{
+    scene.normalize();
+    const bool cards=scene.card!=active.scene.card;
+    active.scene=scene;
+    for (auto *w:QApplication::allWidgets()) {
+        if (w->property("themeCanvas").toBool()) {
+            w->setProperty("scenePicture",scene.picture.cacheKey());
+            w->setProperty("sceneLimit",scene.limit);
+            w->update();
+        }
+        if (cards && w->property("themeCard").toBool())
+            w->setStyleSheet(mapped(w->property("themeSource").toString()));
     }
 }
 // 每种模式单独保存配色。旧版共用的配置只迁移到原来选中的模式。
@@ -232,6 +260,8 @@ Theme::Options Theme::profile(const QString &file,bool dark)
     o.accent=QColor(p.value(key+"accent").toString());
     o.header=QColor(p.value(key+"header").toString());
     o.radius=qBound(-1,p.value(key+"radius",-1).toInt(),16);
+    p.beginGroup(key.chopped(1));
+    o.scene=SceneStyle::read(p);
     return o;
 }
 void Theme::load(const QString &file)
@@ -246,6 +276,7 @@ void Theme::storeProfile(const QString &file,const Options &o)
     p.setValue("accent",o.accent.isValid()?o.accent.name():QString());
     p.setValue("header",o.header.isValid()?o.header.name():QString());
     p.setValue("radius",o.radius);
+    o.scene.write(p);
 }
 void Theme::save(const QString &file,const Options &o)
 {
@@ -322,6 +353,18 @@ QScrollBar::handle:horizontal {
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
     width: 0;
 }
+
+/* 在透明度为零的位置也要能看见拖动手柄，焦点使用主题强调色。 */
+QSlider:horizontal { min-height: 22px; }
+QSlider::groove:horizontal { height: 5px; border-radius: 2px; background: #CECED1; }
+QSlider::sub-page:horizontal { background: %PRIMARY%; border-radius: 2px; }
+QSlider::handle:horizontal {
+    width: 12px; margin: -6px 0; border: 2px solid %PRIMARY%; border-radius: 8px;
+    background: #FFFFFF;
+}
+QSlider::handle:horizontal:hover, QSlider::handle:horizontal:focus { background: %PRIMARY%; }
+QSlider::handle:horizontal:disabled { border-color: #CECED1; }
+QSlider::sub-page:horizontal:disabled { background: #CECED1; }
 
 /* ---------- 药丸按钮 ---------- */
 QPushButton#pillPrimary {
@@ -566,9 +609,6 @@ QFrame#diskCard { border: 1px solid #FFE2E2; }
 QWidget#pageRoot, QTabWidget#diskTabs::pane, QTreeWidget#usageTree { background: transparent; }
 QPushButton[navButton="true"]:checked { background: #FFF1F1; color: #1F1F1F; }
 )QSS");
-        sheet += QStringLiteral("QStackedWidget#hardwareStage, QTabBar#hwTabs, QWidget#usagePanel,"
-                                " QWidget#toolRow { background: %1; border-radius: 10px; }")
-            .arg(active.dark ? "rgba(13,24,42,176)" : "rgba(255,255,255,180)");
     }
     return mapped(sheet);
 }

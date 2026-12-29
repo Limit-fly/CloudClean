@@ -104,6 +104,7 @@ private:
 DiskUsageView::DiskUsageView(QWidget *parent) : QWidget(parent)
 {
     setObjectName("usagePanel");
+    Theme::set(this,"QWidget#usagePanel { background: %SURFACE%; border-radius:10px; }");
     setAttribute(Qt::WA_StyledBackground,true);
     auto *layout = new QVBoxLayout(this);
     m_path = new QLabel;
