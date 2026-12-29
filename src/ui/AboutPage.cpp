@@ -1,6 +1,6 @@
 #include <QCoreApplication>
 #include "ui/AboutPage.h"
-#include "ui/UpdatePanel.h"
+#include <QPushButton>
 #include "core/ReleaseClient.h"
 #include <QIcon>
 
@@ -76,7 +76,10 @@ AboutPage::AboutPage(QWidget *parent)
     heroText->addWidget(desc);
     heroLayout->addLayout(heroText, 1);
     layout->addWidget(hero);
-    layout->addWidget(new UpdatePanel(content));
+    auto *check = new QPushButton(QCoreApplication::translate("CloudClean","检查更新"),content);
+    check->setObjectName("pillGhost");
+    connect(check,&QPushButton::clicked,this,&AboutPage::checkRequested);
+    layout->addWidget(check,0,Qt::AlignRight);
 
     // ---------------- 功能卡片（2×2） ----------------
     auto *grid = new QGridLayout();
@@ -118,7 +121,7 @@ AboutPage::AboutPage(QWidget *parent)
         QCoreApplication::translate("CloudClean", "清理规则：规则表位于 src/core/CleanRules.cpp，所有规则只删除文件、不删除目标根目录，不触碰文档、程序安装目录与浏览器书签 / 密码 / Cookie。"),
         QCoreApplication::translate("CloudClean", "注册表判定：采用保守策略，仅当命令指向的绝对路径文件确认不存在、且无有效安装目录或图标时才判定为无效；MSI 安装项一律跳过。"),
         QCoreApplication::translate("CloudClean", "硬件数据源：WMI（ROOT\\CIMV2）、Win32 API、CPUID 指令、注册表 EDID 解析；实时占用率通过 GetSystemTimes / GlobalMemoryStatusEx 采样。"),
-        QCoreApplication::translate("CloudClean", "扫描、历史和备份保留在本机。更新检查会访问 GitHub，不上传扫描结果。启动检查可在上方关闭。"),
+        QCoreApplication::translate("CloudClean", "扫描、历史和备份保留在本机。更新检查会访问 GitHub，不上传扫描结果。启动检查默认关闭，可在设置中开启。"),
     };
     for (const QString &bullet : bullets) {
         auto *label = new QLabel(QStringLiteral("· ") + bullet, notes);

@@ -49,6 +49,19 @@ QColor action() {
 // 全局及局部样式共用语义颜色。保留未着色的样式源，可原位换肤，不重建列表或清空选择。
 QString mapped(QString source)
 {
+    // 透明度仅作用于承载内容的卡片。菜单、输入框和更新对话框保持实色。
+    if (Theme::dynamic()) {
+        const QString rgb=active.dark ? "13,24,42," : "255,255,255,";
+        if ((source.startsWith("QFrame#") && !source.startsWith("QFrame#dialogCard"))
+            || source.startsWith("QTreeWidget{"))
+            source.replace("background: #FFFFFF;", "background: rgba("+rgb+"190);");
+        if (source.startsWith("QFrame#summaryCard")) {
+            static const QRegularExpression summary("background: qlineargradient[^;]+;");
+            source.replace(summary,QString("background: qlineargradient(x1:0,y1:0,x2:1,y2:0,"
+                "stop:0 rgba(%RGB%235),stop:0.36 rgba(%RGB%222),stop:0.55 rgba(%RGB%45),"
+                "stop:0.74 rgba(%RGB%222),stop:1 rgba(%RGB%235));").replace("%RGB%",rgb));
+        }
+    }
     const bool hero = source.contains("QFrame#heroCard") || source.contains("QFrame#aboutHero");
     static const QRegularExpression hex("#[a-fA-F0-9]{6}(?![a-zA-Z0-9])");
     QString out;
@@ -127,6 +140,7 @@ QColor Theme::ink(const QColor &base)
     if (hex=="#2FA36B") return active.dark ? QColor("#68D5A6") : base;
     const int y = qGray(base.rgb());
     if (y < 56) return text();
+    if (dynamic() && y < 185) return active.dark ? "#E3ECFB" : "#263750";
     if (y < 112) return active.dark ? "#C5CFDF" : "#425268";
     if (y < 185) return active.dark ? "#9AAAC0" : "#61738A";
     if (y < 224) return active.dark ? "#52637C" : "#ABBBCC";
@@ -192,10 +206,10 @@ void Theme::apply(const Options &options)
             label->setPixmap(IconProvider::pixmap(label->property("themeGlyph").toString(),
                 label->property("themeSize").toInt(),ink(label->property("themeTint").value<QColor>())));
         if (w->property("themeCanvas").toBool())
-            w->setProperty("sceneState",active.preset*2+int(active.motion));
-        if (w->property("themeGap").toBool()) w->setVisible(active.preset!=0 && !dynamic());
+            w->setProperty("sceneState",active.preset*4+int(active.motion)*2+int(active.dark));
+        if (w->property("themeGap").toBool()) w->setVisible(active.preset!=0);
         if (w->objectName()=="summaryCard" && w->property("illustrated").toBool())
-            w->setFixedHeight(dynamic() ? 142 : (active.preset==0 ? 102 : 86));
+            w->setFixedHeight(dynamic() ? 100 : (active.preset==0 ? 102 : 86));
         w->update();
     }
 }
@@ -546,6 +560,15 @@ QPushButton#pillPrimary { border-bottom: 3px solid #D7353D; }
 QPushButton#pillPrimary:pressed { border-bottom: 0px; padding-top: 3px; }
 QFrame#diskCard { border: 1px solid #FFE2E2; }
 )QSS");
+    }
+    if (dynamic()) {
+        sheet += QStringLiteral(R"QSS(
+QWidget#pageRoot, QTabWidget#diskTabs::pane, QTreeWidget#usageTree { background: transparent; }
+QPushButton[navButton="true"]:checked { background: #FFF1F1; color: #1F1F1F; }
+)QSS");
+        sheet += QStringLiteral("QStackedWidget#hardwareStage, QTabBar#hwTabs, QWidget#usagePanel,"
+                                " QWidget#toolRow { background: %1; border-radius: 10px; }")
+            .arg(active.dark ? "rgba(13,24,42,176)" : "rgba(255,255,255,180)");
     }
     return mapped(sheet);
 }

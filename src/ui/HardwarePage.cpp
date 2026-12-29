@@ -91,7 +91,7 @@ void HardwarePage::buildUi()
 
     // ---------------- 内容堆叠 ----------------
     m_stack = new QStackedWidget(this);
-    Theme::set(m_stack,QStringLiteral("QStackedWidget { background: transparent; border: none; }"));
+    m_stack->setObjectName("hardwareStage");
 
     // 0：加载中占位页
     auto *loadingPage = new QWidget(m_stack);

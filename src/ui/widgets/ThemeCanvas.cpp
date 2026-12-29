@@ -249,7 +249,7 @@ ThemeCanvas::ThemeCanvas(Role role,QWidget *parent) : QWidget(parent),m_role(rol
 void ThemeCanvas::sync()
 {
     const auto o=Theme::current();
-    const bool available=m_role==Preview || (m_role==Mascot ? o.preset==0 : (o.preset==0 || Theme::dynamic()));
+    const bool available=m_role==Preview || o.preset==0;
     if (m_role!=Preview) setVisible(available);
     if (m_role==Mascot) setCursor(o.motion ? Qt::PointingHandCursor : Qt::ArrowCursor);
     if (available && o.motion && isVisible() && !window()->isMinimized()) m_timer.start();
@@ -322,12 +322,4 @@ void ThemeCanvas::paintEvent(QPaintEvent *)
         return;
     }
     panorama(p,area,opts.preset,time);
-    if (m_role==Sidebar && h>82) {
-        QLinearGradient shade(0,area.bottom()-45,0,area.bottom());
-        shade.setColorAt(0,Qt::transparent);
-        shade.setColorAt(1,QColor(8,15,40,195));
-        p.fillRect(area,shade);
-        p.setPen(Qt::white);
-        p.drawText(area.adjusted(8,0,-8,-9),Qt::AlignBottom|Qt::AlignHCenter,Theme::presetName(opts.preset));
-    }
 }

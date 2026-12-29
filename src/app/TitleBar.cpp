@@ -1,6 +1,5 @@
 #include <QCoreApplication>
 #include "app/TitleBar.h"
-#include "ui/widgets/ThemeCanvas.h"
 
 #include "app/IconProvider.h"
 #include "app/Theme.h"
@@ -196,19 +195,15 @@ void TitleBar::paintEvent(QPaintEvent *event)
     Q_UNUSED(event)
     QPainter painter(this);
     QLinearGradient gradient(0, 0, width(), 0);
-    gradient.setColorAt(0.0,Theme::header());
-    gradient.setColorAt(1.0,Theme::header(true));
-    painter.fillRect(rect(), gradient);
+    auto left=Theme::header(), right=Theme::header(true);
     if (Theme::dynamic()) {
-        // 边缘着色，搜索、用户信息和窗口按钮保持高对比度。
-        painter.setRenderHint(QPainter::SmoothPixmapTransform);
-        const auto art=ThemeCanvas::background(Theme::current().preset);
-        if (!art.isNull()) {
-            painter.setOpacity(.17);
-            painter.drawPixmap(rect(),art,QRect(0,art.height()/2-28,art.width(),56));
-            painter.setOpacity(1);
-        }
+        left.setAlpha(208);
+        right.setAlpha(204);
+        gradient.setColorAt(.49,QColor(left.red(),left.green(),left.blue(),160));
     }
+    gradient.setColorAt(0.0,left);
+    gradient.setColorAt(1.0,right);
+    painter.fillRect(rect(), gradient);
     if (Theme::current().preset==0 || Theme::current().preset==3) {
         // 细小光点呼应显示器和星夜主题，避开主标题。
         painter.setRenderHint(QPainter::Antialiasing);

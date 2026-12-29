@@ -75,7 +75,9 @@
 
 ### 检查与确认
 
-从 v1.4.0 开始，启动约 1.8 秒后自动检查，可在关于页关闭。沙盒不自动联网，也不能安装更新。UpdatePanel 等待任务空闲后提示，下载前需要用户确认。UpdateJob 负责协调下载、暂存和退出，安装目录必须可写。更新会访问 GitHub，不上传扫描结果。旧版 v1.3.0 只有下载功能，首次升级请手动解压完整包到新目录。
+从 v1.6.0 开始，首次安装及从旧版升级均默认关闭启动检查。设置页将主动选择写入 settings.ini 的 updates/optIn，忽略旧版 updates/startup。勾选后下次启动约 1.8 秒检查一次，取消勾选后不再自动检查。设置页和关于页可以手动检查，不会改变开关。
+
+只有在确认「更新并重启」后，UpdatePanel 才会创建带有下载百分比和取消按钮的进度窗口。校验与解压阶段有独立提示，禁止中途取消。沙盒不自动联网，也不能安装更新。UpdatePanel 等待任务空闲后提示，下载前需要用户确认。UpdateJob 负责协调下载、暂存和退出，安装目录必须可写。更新会访问 GitHub，不上传扫描结果。旧版 v1.3.0 只有下载功能，首次升级请手动解压完整包到新目录。
 
 ### 交接与恢复
 
@@ -88,4 +90,4 @@
 
 完成打包后运行 `./tests/upgrade/run.ps1`。它在项目 build 下创建独立目录，用测试旧版本和实际发布包验证摘要错误、路径越界、文件锁定、启动崩溃和正常重启，检查还原后的文件和无关数据。
 
-[公开更新验证](https://github.com/Limit-fly/CloudClean/actions/workflows/verify-update.yml) 在发布时于 GitHub 托管的 Windows 环境运行。独立的 1.3.99 测试窗口复用生产版 UpdatePanel、ReleaseClient、UpdateJob 及更新助手，点击实际提示框，下载正式版并验证新进程、版本号、响应状态和临时目录清理。此测试窗口仅供 CI 使用，不随软件分发。
+[公开更新验证](https://github.com/Limit-fly/CloudClean/actions/workflows/verify-update.yml) 在发布时于 GitHub 托管的 Windows 环境运行。独立的 1.3.99 测试窗口复用生产版 UpdatePanel、ReleaseClient、UpdateJob 及更新助手，验证默认关闭及主动开启后的检查，点击实际提示框，检查进度说明，下载正式版并验证新进程、版本号、响应状态和临时目录清理。此测试窗口仅供 CI 使用，不随软件分发。

@@ -1,6 +1,6 @@
 #pragma once
 
-/// 主窗口中的七个一级页面（顺序与左侧导航、QStackedWidget 索引一致）。
+/// 主窗口中的一级页面（与 QStackedWidget 索引一致，新增页面保留原有命令行编号）。
 enum AppPage {
     PageClean = 0,     ///< 垃圾清理
     PageRegistry = 1,  ///< 注册表清理
@@ -9,5 +9,6 @@ enum AppPage {
     PageAbout = 4,     ///< 关于软件
     PageLargeFiles = 5,
     PageUninstall = 6,
+    PageSettings = 7,
     PageCount
 };

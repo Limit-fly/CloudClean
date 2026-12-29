@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+#include <QElapsedTimer>
+#include <QPixmap>
+#include <QTimer>
+#include <QWidget>
+
+// 主窗口唯一的背景层。导航和所有业务页共享一条时间线，切页不重置。
+class WindowScene final : public QWidget {
+    Q_OBJECT
+public:
+    explicit WindowScene(QWidget *parent);
+    bool running() const { return m_timer.isActive(); }
+protected:
+    bool event(QEvent *) override;
+    bool eventFilter(QObject *,QEvent *) override;
+    void paintEvent(QPaintEvent *) override;
+private:
+    void sync();
+    void tick();
+    QTimer m_timer;
+    QElapsedTimer m_elapsed;
+    qint64 m_time = 0;
+    QPixmap m_backdrop;
+    QImage m_effects, m_next;
+};

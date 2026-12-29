@@ -4,7 +4,7 @@
 
 class UpdateJob;
 class QLabel;
-class QProgressDialog;
+class DownloadDialog;
 class QPushButton;
 
 class UpdatePanel : public QFrame {
@@ -14,14 +14,16 @@ public:
     void configure(const QString &settings, bool sandbox, std::function<bool()> busy);
     void startup();
     bool busy() const;
-private:
     void check();
+private:
+    void closeProgress();
     void offer();
     void status(const QString &text);
     UpdateJob *m_job;
     QLabel *m_status;
     QPushButton *m_check;
-    QProgressDialog *m_progress;
+    DownloadDialog *m_progress=nullptr;
+    bool m_optedIn=false, m_automatic=false;
     std::function<bool()> m_busy;
     bool m_sandbox = false;
 };

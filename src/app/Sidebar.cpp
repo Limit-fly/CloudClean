@@ -82,6 +82,7 @@ Sidebar::Sidebar(QWidget *parent)
     addNavItem(QCoreApplication::translate("CloudClean", "清理记录"), QStringLiteral("history"), PageHistory);
 
     addSectionLabel(QCoreApplication::translate("CloudClean", "其他"));
+    addNavItem(QCoreApplication::translate("CloudClean", "设置"), QStringLiteral("settings"), PageSettings);
     addNavItem(QCoreApplication::translate("CloudClean", "关于软件"), QStringLiteral("info"), PageAbout);
 
     auto *language = new QPushButton(QCoreApplication::translate("CloudClean", "English / 中文"), this);
@@ -104,7 +105,7 @@ Sidebar::Sidebar(QWidget *parent)
     // 传统 B/C/D 保留弹性空白，容量卡始终贴近底部。
     auto *gap = new QWidget(this);
     gap->setProperty("themeGap",true);
-    gap->setVisible(Theme::current().preset!=0 && !Theme::dynamic());
+    gap->setVisible(Theme::current().preset!=0);
     layout->addWidget(gap,1);
 
     // ---------------- 底部 C 盘容量卡片 ----------------
@@ -213,6 +214,7 @@ QString Sidebar::pageTitle(int page)
     case PageUninstall: return QCoreApplication::translate("CloudClean", "软件卸载");
     case PageHardware: return QCoreApplication::translate("CloudClean", "硬件信息");
     case PageHistory: return QCoreApplication::translate("CloudClean", "清理记录");
+    case PageSettings: return QCoreApplication::translate("CloudClean","设置");
     case PageAbout: return QCoreApplication::translate("CloudClean", "关于软件");
     default: return QString();
     }
@@ -222,7 +224,15 @@ void Sidebar::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event)
     QPainter painter(this);
-    painter.fillRect(rect(), Theme::color(Theme::kSidebar));
+    auto tint=Theme::color(Theme::kSidebar);
+    if (Theme::dynamic()) {
+        QLinearGradient shade(0,0,0,height());
+        tint.setAlpha(197); shade.setColorAt(0,tint);
+        tint.setAlpha(186); shade.setColorAt(.64,tint);
+        tint.setAlpha(94); shade.setColorAt(.82,tint);
+        tint.setAlpha(180); shade.setColorAt(1,tint);
+        painter.fillRect(rect(),shade);
+    } else painter.fillRect(rect(),tint);
     painter.setPen(Theme::color("#ECECEE"));
     painter.drawLine(width() - 1, 0, width() - 1, height());
 }

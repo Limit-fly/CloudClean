@@ -14,6 +14,21 @@
 #include <QApplication>
 #include <QCheckBox>
 #include "ui/AppearanceDialog.h"
+#include "ui/UpdatePanel.h"
+#include "app/AppPages.h"
+#include "ui/widgets/WindowScene.h"
+#include <QStackedWidget>
+#include <QProgressDialog>
+#ifdef Q_OS_WIN
+#include <windows.h>
+static quint64 cpuTime()
+{
+    FILETIME create,exit,kernel,user;
+    GetProcessTimes(GetCurrentProcess(),&create,&exit,&kernel,&user);
+    auto units=[](FILETIME v){return (quint64(v.dwHighDateTime)<<32)+v.dwLowDateTime;};
+    return units(kernel)+units(user);
+}
+#endif
 #include <QDialog>
 #include <QDir>
 #include <QElapsedTimer>
@@ -276,11 +291,29 @@ int main(int argc, char *argv[])
     }
     const auto configFile=config.appDataDir+"/settings.ini";
     auto *startup = window.findChild<QCheckBox *>("startupUpdates");
-    check(startup && startup->isChecked(),QStringLiteral("启用启动检查默认设置，沙盒不联网"));
+    auto *pages = window.findChild<QStackedWidget *>("mainPages");
+    check(startup && !startup->isChecked() && pages && pages->count()==PageCount,
+          QStringLiteral("默认关闭启动检查，设置页独立"));
+    {
+        QSettings(configFile,QSettings::IniFormat).setValue("updates/startup",true);
+        UpdatePanel upgraded(nullptr);
+        upgraded.configure(configFile,false,[]{return false;});
+        upgraded.startup();
+        QTest::qWait(1850);
+        check(!upgraded.busy() && !upgraded.findChild<QCheckBox *>("startupUpdates")->isChecked()
+              && !upgraded.findChild<QDialog *>() && !window.findChild<QProgressDialog *>()
+              && !window.findChild<QDialog *>("downloadDialog") && !qApp->activeModalWidget(),
+              QStringLiteral("旧版默认开启配置升级后不再检查，不构造空白进度窗口"));
+    }
     if (startup) {
+        findButtonByPrefix(&window,"  设置")->click();
+        check(pages->currentIndex()==PageSettings && startup->isVisible() &&
+              findButtonByPrefix(pages->currentWidget(),"检查更新"),QStringLiteral("设置页提供手动检查更新"));
         startup->click();
-        check(!QSettings(configFile,QSettings::IniFormat).value("updates/startup",true).toBool(),QStringLiteral("关闭自动更新检查并保存"));
+        check(QSettings(configFile,QSettings::IniFormat).value("updates/optIn").toBool(),QStringLiteral("主动开启启动检查并保存"));
         startup->click();
+        check(!QSettings(configFile,QSettings::IniFormat).value("updates/optIn",true).toBool(),QStringLiteral("关闭启动检查并保存"));
+        findButtonByPrefix(&window,"  垃圾清理")->click();
     }
     // 先验证出厂状态，再用真实对话框切换主题，不重建页面。
     check(Theme::current().preset==0 && !Theme::current().dark,QStringLiteral("默认浅色 A"));
@@ -344,8 +377,9 @@ int main(int argc, char *argv[])
             window.resize(1120,720);
             QTest::qWait(100);
             check(window.width()==1120 && window.height()==720 &&
-                  window.findChild<ThemeCanvas *>("summaryView")->width()>60 &&
-                  window.findChild<ThemeCanvas *>("sidebarView")->height()>0,
+                  !window.findChild<ThemeCanvas *>("summaryView")->isVisible() &&
+                  !window.findChild<ThemeCanvas *>("sidebarView")->isVisible() &&
+                  window.findChild<WindowScene *>()->size()==window.size(),
                   QStringLiteral("最小窗口保留动态场景和操作区"));
             if (capture) window.grab().save("build/gallery15/small.png");
             window.resize(1280,820);
@@ -354,6 +388,75 @@ int main(int argc, char *argv[])
         check(!Theme::current().motion && still==preview->grab().toImage(),
               QStringLiteral("关闭动效后画面静止 %1").arg(i));
         dialog.reject();
+    }
+    {
+        const auto original=Theme::current();
+        auto opts=original;
+        opts.preset=6;
+        Theme::apply(opts);
+        window.activateWindow();
+        auto *scene=window.findChild<WindowScene *>();
+        QTest::qWait(300);
+        check(scene && scene->running() && window.findChildren<WindowScene *>().size()==1,
+              QStringLiteral("主窗口仅有一个动态背景，前台启动"));
+        bool animated=true;
+        for(int page=0;page<PageCount;++page) {
+            // 只切换视图，避免触发真实硬件探测和卸载项枚举。
+            pages->setCurrentIndex(page);
+            window.findChild<Sidebar *>()->setCurrentPage(page);
+            QTest::qWait(80);
+            // 单独 grab 透明子控件会丢失父窗口的背景，需在合成后比较各自区域。
+            const auto side=window.findChild<Sidebar *>()->geometry();
+            const auto body=pages->geometry();
+            const auto first=window.grab().toImage();
+            QTest::qWait(320);
+            const auto second=window.grab().toImage();
+            const bool sideMoves=first.copy(side)!=second.copy(side);
+            const bool bodyMoves=first.copy(body)!=second.copy(body);
+            if (!sideMoves || !bodyMoves) qWarning()<<"page"<<page<<"sidebar"<<sideMoves<<"body"<<bodyMoves;
+            animated &= sideMoves && bodyMoves;
+            if(capture) {
+                constexpr quint64 gb=1ULL<<30;
+                window.findChild<Sidebar *>()->setDiskUsage({500*gb,180*gb,320*gb,64.0});
+                window.grab().save("build/gallery15/page-"+QString::number(page)+".png");
+            }
+        }
+        check(animated,QStringLiteral("八个功能页和侧栏均有可见动效"));
+        pages->setCurrentIndex(PageClean);
+        window.findChild<Sidebar *>()->setCurrentPage(PageClean);
+#ifdef Q_OS_WIN
+        if (capture) {
+            for (bool play:{true,false}) {
+                opts.motion=play;
+                Theme::apply(opts);
+                QTest::qWait(300);
+                QElapsedTimer elapsed;
+                elapsed.start();
+                const auto cpu=cpuTime();
+                QTest::qWait(3000);
+                const auto used=cpuTime()-cpu;
+                qWarning()<<"CPU sample: motion"<<play<<"running"<<scene->running()
+                          <<"CPU ms"<<used/10000.0<<"wall ms"<<elapsed.elapsed();
+            }
+        }
+#endif
+        opts.motion=false;
+        Theme::apply(opts);
+        QTest::qWait(120);
+        const auto still=window.grab(pages->geometry()).toImage();
+        QTest::qWait(200);
+        check(!scene->running() && still==window.grab(pages->geometry()).toImage(),QStringLiteral("关闭动效保留静态全景，计时器停止"));
+        opts.motion=true;
+        Theme::apply(opts);
+        window.showMinimized();
+        QTest::qWait(150);
+        check(!scene->running(),QStringLiteral("最小化暂停背景"));
+        window.showNormal();
+        window.activateWindow();
+        QTest::qWait(240);
+        check(scene->running(),QStringLiteral("恢复到前台继续播放"));
+        Theme::apply(original);
+        check(!scene->running(),QStringLiteral("传统主题释放动态全景"));
     }
     {
         AppearanceDialog dialog(configFile,&window);
@@ -898,6 +1001,8 @@ int main(int argc, char *argv[])
         auto *englishModes = window.findChild<QComboBox *>("uninstallMode");
         check(englishModes && englishModes->itemText(1) == "Quiet uninstall"
               && window.findChild<QTabWidget *>("diskTabs")->tabText(1) == "Disk usage and treemap"
+              && findButtonByPrefix(&window, "  Settings")
+              && window.findChild<QCheckBox *>("startupUpdates")->text().contains("startup")
               && findButtonByPrefix(&window, "Appearance") && findButtonByPrefix(&window, "Check for updates")
               && findButtonByPrefix(&window, "Restore backup"), QStringLiteral("新增卸载、磁盘和还原控件英文切换"));
         if (auto *clean = findButtonByPrefix(&window, "  Disk cleanup")) clean->click();

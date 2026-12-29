@@ -10,6 +10,9 @@
 #include "core/SystemMetrics.h"
 #include "ui/AboutPage.h"
 #include "ui/UpdatePanel.h"
+#include "ui/widgets/WindowScene.h"
+#include <QLabel>
+#include <QPushButton>
 #include "ui/AppearanceDialog.h"
 #include "ui/CleanPage.h"
 #include "ui/HardwarePage.h"
@@ -48,7 +51,7 @@ MainWindow::MainWindow(const AppConfig &config, QWidget *parent)
     m_history = new CleanHistory(m_config.historyFile);
     buildUi();
 
-    QTimer::singleShot(1800,this,[this] { m_aboutPage->findChild<UpdatePanel *>()->startup(); });
+    QTimer::singleShot(1800,this,[this] { m_updates->startup(); });
     // 初始页面：--open-page 指定（默认垃圾清理）
     navigateTo(m_config.initialPage, true);
 
@@ -83,7 +86,7 @@ void MainWindow::changeLanguage(bool english)
 
 void MainWindow::switchLanguage()
 {
-    if (m_aboutPage->findChild<UpdatePanel *>()->busy() || m_cleanPage->isBusy() || m_registryPage->isBusy() || m_large->busy()
+    if (m_updates->busy() || m_cleanPage->isBusy() || m_registryPage->isBusy() || m_large->busy()
         || m_uninstall->busy() || m_hardwarePage->isDetecting()) {
         MessageDialog::info(this, QCoreApplication::translate("CloudClean", "任务进行中"), QCoreApplication::translate("CloudClean", "请在当前任务结束后切换语言"));
         return;
@@ -102,7 +105,7 @@ void MainWindow::switchLanguage()
 
 void MainWindow::buildUi()
 {
-    m_content = new QWidget(this);
+    m_content = new WindowScene(this);
     layout()->addWidget(m_content);
     auto *root = new QVBoxLayout(m_content);
     root->setContentsMargins(0, 0, 0, 0);
@@ -119,13 +122,34 @@ void MainWindow::buildUi()
     body->addWidget(m_sidebar);
 
     m_pages = new QStackedWidget(this);
-    Theme::set(m_pages,QStringLiteral("QStackedWidget { background: #FFFFFF; border: none; }"));
+    m_pages->setObjectName("mainPages");
     m_cleanPage = new CleanPage(m_config, m_pages);
     m_registryPage = new RegistryPage(m_config, m_pages);
     m_hardwarePage = new HardwarePage(m_pages);
     m_historyPage = new HistoryPage(m_history, m_pages);
-    m_aboutPage = new AboutPage(m_pages);
-    m_aboutPage->findChild<UpdatePanel *>()->configure(m_config.appDataDir+"/settings.ini",m_config.sandbox,[this] {
+    auto *about = new AboutPage(m_pages);
+    auto *settings = new QWidget(m_pages);
+    settings->setObjectName("pageRoot");
+    auto *form = new QVBoxLayout(settings);
+    form->setContentsMargins(32,28,32,28);
+    form->setSpacing(18);
+    auto *heading = new QHBoxLayout;
+    auto *title = new QLabel(QCoreApplication::translate("CloudClean","设置"),settings);
+    Theme::set(title,"color:#1F1F1F;font-size:26px;font-weight:700;");
+    heading->addWidget(title,1);
+    auto *appearance = new QPushButton(QCoreApplication::translate("CloudClean","外观设置"),settings);
+    appearance->setObjectName("pillGhost");
+    connect(appearance,&QPushButton::clicked,m_sidebar,&Sidebar::appearanceRequested);
+    heading->addWidget(appearance);
+    form->addLayout(heading);
+    m_updates = new UpdatePanel(settings);
+    form->addWidget(m_updates);
+    form->addStretch();
+    connect(about,&AboutPage::checkRequested,this,[this] {
+        navigateTo(PageSettings);
+        m_updates->check();
+    });
+    m_updates->configure(m_config.appDataDir+"/settings.ini",m_config.sandbox,[this] {
         return m_cleanPage->isBusy() || m_registryPage->isBusy() || m_large->busy()
             || m_uninstall->busy() || m_hardwarePage->isDetecting();
     });
@@ -133,11 +157,12 @@ void MainWindow::buildUi()
     m_pages->addWidget(m_registryPage);  // PageRegistry
     m_pages->addWidget(m_hardwarePage);  // PageHardware
     m_pages->addWidget(m_historyPage);   // PageHistory
-    m_pages->addWidget(m_aboutPage);     // PageAbout
+    m_pages->addWidget(about);     // PageAbout
     m_large = new LargeFilesPage(m_config, m_pages);
     m_uninstall = new UninstallPage(m_config, m_pages);
     m_pages->addWidget(m_large);
     m_pages->addWidget(m_uninstall);
+    m_pages->addWidget(settings);       // PageSettings
     body->addWidget(m_pages, 1);
     connect(m_sidebar,&Sidebar::appearanceRequested,this,[this] {
         AppearanceDialog dialog(m_config.appDataDir+"/settings.ini",this);

@@ -10,6 +10,7 @@
 class LargeFilesPage;
 class UninstallPage;
 class AboutPage;
+class UpdatePanel;
 class CleanHistory;
 class CleanPage;
 class HardwarePage;
@@ -64,7 +65,7 @@ private:
     RegistryPage *m_registryPage = nullptr;
     HardwarePage *m_hardwarePage = nullptr;
     HistoryPage *m_historyPage = nullptr;
-    AboutPage *m_aboutPage = nullptr;
+    UpdatePanel *m_updates = nullptr;
 
     QVector<int> m_navHistory; ///< 页面访问历史（支持顶栏前进 / 后退）
     int m_navIndex = -1;

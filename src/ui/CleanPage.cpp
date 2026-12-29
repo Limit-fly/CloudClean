@@ -135,7 +135,7 @@ void CleanPage::buildUi()
     auto *summaryCard = new QFrame(this);
     summaryCard->setObjectName(QStringLiteral("summaryCard"));
     summaryCard->setProperty("illustrated",true);
-    summaryCard->setFixedHeight(Theme::dynamic()?142:(Theme::current().preset==0?102:86));
+    summaryCard->setFixedHeight(Theme::dynamic()?100:(Theme::current().preset==0?102:86));
     Theme::set(summaryCard,QStringLiteral(
         "QFrame#summaryCard { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #FFF3F3, stop:0.55 #FFF8F8, stop:1 #FFFFFF);"
         " border: 1px solid #FFE0E0; border-radius: 14px; }"
@@ -165,7 +165,7 @@ void CleanPage::buildUi()
     summaryLayout->addWidget(art,10);
     auto *gap = new QWidget(summaryCard);
     gap->setProperty("themeGap",true);
-    gap->setVisible(Theme::current().preset!=0 && !Theme::dynamic());
+    gap->setVisible(Theme::current().preset!=0);
     summaryLayout->addWidget(gap,1);
 
     auto makeLink = [summaryCard](const QString &text) {

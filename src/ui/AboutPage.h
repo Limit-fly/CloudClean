@@ -10,6 +10,9 @@ class AboutPage : public QWidget {
 public:
     explicit AboutPage(QWidget *parent = nullptr);
 
+signals:
+    void checkRequested();
+
 private:
     QWidget *buildFeatureCard(const QString &icon, const QString &title, const QString &description, QWidget *parent);
 };

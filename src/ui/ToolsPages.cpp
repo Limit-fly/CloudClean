@@ -48,9 +48,12 @@ QHBoxLayout *header(QWidget *page, const QString &title, const QString &hint)
     description->setWordWrap(true);
     Theme::set(description,"color:#717178");
     layout->addWidget(description);
-    auto *bar = new QHBoxLayout;
+    auto *actions = new QWidget(page);
+    actions->setObjectName("toolRow");
+    auto *bar = new QHBoxLayout(actions);
+    bar->setContentsMargins(10,6,10,6);
     bar->setSpacing(12);
-    layout->addLayout(bar);
+    layout->addWidget(actions);
     return bar;
 }
 
@@ -58,7 +61,7 @@ QTreeWidget *table(QWidget *page, QLabel *&summary, const QStringList &labels)
 {
     summary = new QLabel;
     summary->setTextFormat(Qt::PlainText);
-    Theme::set(summary,"background:#FFF4F4;color:#AD343A;padding:12px;border-radius:9px");
+    Theme::set(summary,"background:#FFF4F4;color:#1F1F1F;padding:12px;border-radius:9px");
     summary->setWordWrap(true);
     page->layout()->addWidget(summary);
     auto *view = new QTreeWidget;
@@ -66,9 +69,9 @@ QTreeWidget *table(QWidget *page, QLabel *&summary, const QStringList &labels)
     view->setUniformRowHeights(true);
     view->setHeaderLabels(labels);
     view->setSelectionMode(QAbstractItemView::SingleSelection);
-    Theme::set(view,"QTreeWidget{border:1px solid #ECECEF;border-radius:10px;background:white;}"
+    Theme::set(view,"QTreeWidget{border:1px solid #ECECEF;border-radius:10px;background: #FFFFFF;}"
                         "QTreeWidget::item{height:36px;padding:0 6px;}"
-                        "QTreeWidget::item:selected{background:#FFE9E9;color:#84282D;}"
+                        "QTreeWidget::item:selected{background:#FFE9E9;color:#1F1F1F;}"
                         "QHeaderView::section{padding:9px;background:#F6F6F8;border:none;color:#55555A;}");
     page->layout()->addWidget(view);
     return view;

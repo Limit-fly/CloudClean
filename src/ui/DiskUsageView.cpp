@@ -55,7 +55,8 @@ private:
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
-        p.fillRect(rect(), Theme::color(Theme::kBackground));
+        if (!Theme::dynamic()) p.fillRect(rect(), Theme::color(Theme::kBackground));
+        p.setPen(Theme::color(Theme::kText));
         quint64 total = 0;
         for (const auto &r : parts) total += r.bytes;
         if (!total) {
@@ -102,6 +103,8 @@ private:
 
 DiskUsageView::DiskUsageView(QWidget *parent) : QWidget(parent)
 {
+    setObjectName("usagePanel");
+    setAttribute(Qt::WA_StyledBackground,true);
     auto *layout = new QVBoxLayout(this);
     m_path = new QLabel;
     m_path->setTextFormat(Qt::PlainText);

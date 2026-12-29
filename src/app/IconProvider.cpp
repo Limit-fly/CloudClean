@@ -11,6 +11,8 @@ namespace {
 const QHash<QString, QString> &svgFragments()
 {
     static const QHash<QString, QString> map = {
+        {QStringLiteral("settings"),
+         QStringLiteral("<path d='M3 7h3m5 0h10M3 17h10m5 0h3'/><circle cx='8.5' cy='7' r='2.5'/><circle cx='15.5' cy='17' r='2.5'/>")},
         {QStringLiteral("apps"),
          QStringLiteral("<rect x='3' y='3' width='7' height='7' rx='1'/><rect x='14' y='3' width='7' height='7' rx='1'/>"
                         "<rect x='3' y='14' width='7' height='7' rx='1'/><path d='M14 17.5h7'/>")},

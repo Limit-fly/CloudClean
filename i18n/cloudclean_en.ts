@@ -2434,8 +2434,8 @@ Continue only if you trust this uninstaller.
       <translation>Could not hand off the update. Your current version is unchanged.</translation>
     </message>
     <message>
-      <source>扫描、历史和备份保留在本机。更新检查会访问 GitHub，不上传扫描结果。启动检查可在上方关闭。</source>
-      <translation>Scans, history and backups stay on this PC. Update checks contact GitHub without uploading scan results. You can turn off startup checks above.</translation>
+      <source>扫描、历史和备份保留在本机。更新检查会访问 GitHub，不上传扫描结果。启动检查默认关闭，可在设置中开启。</source>
+      <translation>Scans, history and backups stay on this PC. Update checks contact GitHub without uploading scan results. Startup checks are off by default. Enable them in Settings.</translation>
     </message>
     <message>
       <source>选择界面主题</source>
@@ -2466,8 +2466,8 @@ Continue only if you trust this uninstaller.
       <translation>Apply theme</translation>
     </message>
     <message>
-      <source>启动时检查更新</source>
-      <translation>Check on startup</translation>
+      <source>自动更新（启动时检查）</source>
+      <translation>Automatic updates (check at startup)</translation>
     </message>
     <message>
       <source>软件更新</source>
@@ -2560,6 +2560,14 @@ Continue only if you trust this uninstaller.
     <message>
       <source>浅色和深色分别记住上次选择。首次使用浅色为云净伙伴，深色为星夜紫。</source>
       <translation>Each mode remembers your choice. Light starts with Cloud Buddy and dark starts with Starlight.</translation>
+    </message>
+    <message>
+      <source>设置</source>
+      <translation>Settings</translation>
+    </message>
+    <message>
+      <source>默认关闭。开启后启动时检查新版本，下载和安装前仍会征求确认。</source>
+      <translation>Off by default. When enabled, CloudClean checks at startup and asks before downloading and installing an update.</translation>
     </message>
   </context>
 </TS>

@@ -18,12 +18,27 @@ int main(int argc, char **argv)
     if (dir != QDir::fromNativeSeparators(qEnvironmentVariable("GITHUB_WORKSPACE"))+"/build/upgrade-client") return 3;
     app.setApplicationVersion("1.3.99");
     if (UpdateJob::afterUpdate()) return 4;
+    // 先验证首次启动不联网且不预建弹窗，再模拟用户在设置中主动勾选并重启。
+    {
+        UpdatePanel defaults(nullptr);
+        defaults.configure(dir+"/lab.ini",false,[]{return false;});
+        defaults.startup();
+        auto *box = defaults.findChild<QCheckBox *>("startupUpdates");
+        if (!box || box->isChecked() || defaults.busy() || defaults.findChild<QDialog *>()) return 8;
+        box->click();
+    }
     UpdatePanel panel(nullptr);
     panel.configure(dir+"/lab.ini",false,[]{return false;});
     auto *job = panel.findChild<UpdateJob *>();
     bool consent = false, handedOff = false, failed = false;
     qWarning() << "Startup setting" << panel.findChild<QCheckBox *>("startupUpdates")->isChecked();
-    QObject::connect(job,&UpdateJob::preparing,&app,[]{qWarning()<<"Download verified, preparing";});
+    bool progressShown = false;
+    QObject::connect(job,&UpdateJob::preparing,&app,[&] {
+        auto *dialog=panel.findChild<QDialog *>("downloadDialog");
+        auto *label=dialog ? dialog->findChild<QLabel *>() : nullptr;
+        progressShown=consent && label && label->isVisible() && !label->text().isEmpty();
+        qWarning()<<"Download verified, preparing" << progressShown;
+    });
     QObject::connect(job,&UpdateJob::progress,&app,[](int p){if (p==100) qWarning()<<"Download complete";});
     QTimer input;
     QObject::connect(&input,&QTimer::timeout,&app,[&] {
@@ -50,5 +65,5 @@ int main(int argc, char **argv)
     panel.show();
     QTimer::singleShot(500,&panel,&UpdatePanel::startup);
     const int code = app.exec();
-    return code ? code : (consent && handedOff && !failed ? 0 : 7);
+    return code ? code : (consent && progressShown && handedOff && !failed ? 0 : 7);
 }
