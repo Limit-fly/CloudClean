@@ -27,6 +27,9 @@ foreach ($case in $cases) {
             'inno' { "$env:ProgramFiles\ShareX\ShareX.exe" }
             'force' { "$env:ProgramFiles\Greenshot\Greenshot.exe" }
         }
+        if ($mode -eq 'force' -and !(Test-Path -LiteralPath $binary)) {
+            $binary = "${env:ProgramFiles(x86)}\Greenshot\Greenshot.exe"
+        }
         $installed = Test-Path -LiteralPath $binary
         Write-Host "Installer succeeded, expected binary $binary present=$installed"
         & ./bin/removal_integration.exe $mode

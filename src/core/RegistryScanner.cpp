@@ -712,6 +712,11 @@ RegistryScanResult RegistryScanner::references(const QString &installDir)
     auto loc = buildLocations(RegistryScope::system());
     loc.installDir = installDir;
     scanRunEntries(loc, result);
+    // 兼容层与兼容性助手以可执行文件完整路径为值名，复用按路径逐值匹配。
+    // 这些键不进入通用失效项扫描，只有确认独立安装目录后才会列出。
+    for (const auto hive : {RegHive::CurrentUser,RegHive::LocalMachine})
+        for (const auto sub : {"Layers","Compatibility Assistant\\Store","Compatibility Assistant\\Persisted"})
+            loc.sharedDlls.append({hive,QStringLiteral("Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\") + sub});
     scanSharedDlls(loc, result);
     scanAppPaths(loc, result);
     scanMuiCache(loc, result);

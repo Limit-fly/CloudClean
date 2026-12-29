@@ -311,7 +311,7 @@ void UninstallPage::refresh()
     m_start->setEnabled(false);
     m_table->setEnabled(false);
     m_summary->setText(QCoreApplication::translate("CloudClean", "正在读取已安装的软件…"));
-    m_worker.setFuture(QtConcurrent::run(Uninstaller::inventory, m_sandbox));
+    m_worker.setFuture(QtConcurrent::run(Uninstaller::inventory, m_sandbox, false));
 }
 
 void UninstallPage::display()

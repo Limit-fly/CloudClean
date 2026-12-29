@@ -2,6 +2,8 @@
 # 所有路径都基于本文件所在目录（$$PWD），保证子目录工程中引用一致。
 
 QT += core
+HEADERS += $$PWD/src/core/ShortcutResidue.h
+SOURCES += $$PWD/src/core/ShortcutResidue.cpp
 
 CONFIG += c++17
 CONFIG -= precompile_header

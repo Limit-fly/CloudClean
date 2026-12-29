@@ -64,7 +64,7 @@ bool Uninstaller::sameRegistration(const InstalledApp &a, const InstalledApp &b)
         && a.version == b.version && a.publisher == b.publisher && a.windowsInstaller == b.windowsInstaller;
 }
 
-QVector<InstalledApp> Uninstaller::inventory(bool sandbox)
+QVector<InstalledApp> Uninstaller::inventory(bool sandbox, bool includeProtected)
 {
     QVector<InstalledApp> apps;
     if (sandbox) return apps;
@@ -102,7 +102,10 @@ QVector<InstalledApp> Uninstaller::inventory(bool sandbox)
                                  || registry.value("ReleaseType").toString().contains("Update", Qt::CaseInsensitive);
                 registry.endGroup();
                 const auto id = QString::number(user) + '\n' + key.toLower() + '\n' + app.command + '\n' + app.location;
-                if (!hidden && !app.name.isEmpty() && (!app.command.isEmpty() || !app.quietCommand.isEmpty() || !app.location.isEmpty()) && !seen.contains(id)) {
+                // 隐藏组件不能显示为卸载目标，但必须参与共享路径判定。
+                if ((includeProtected || (!hidden && !app.name.isEmpty()))
+                    && (!app.command.isEmpty() || !app.quietCommand.isEmpty() || !app.location.isEmpty())
+                    && (includeProtected || !seen.contains(id))) {
                     seen.insert(id);
                     apps.append(app);
                 }

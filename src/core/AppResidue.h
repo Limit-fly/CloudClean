@@ -6,6 +6,7 @@
 
 struct AppFolder {
     QString path;
+    QString shortcutTarget; // 非空时只清理 .lnk 文件本身，禁止递归删除其父目录。
     QVector<JunkFile> files;
     QStringList directories;
     int skipped = 0;
@@ -17,6 +18,7 @@ struct RemovalPlan {
     QVector<AppFolder> folders;
     RegistryScanResult registry;
     bool blocked = false;
+    QString ownedInstall;
 };
 struct RemovalResult {
     CleanReport files;

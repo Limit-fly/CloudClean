@@ -15,7 +15,7 @@ struct UninstallCommand {
     bool valid() const { return !program.isEmpty(); }
 };
 namespace Uninstaller {
-QVector<InstalledApp> inventory(bool sandbox);
+QVector<InstalledApp> inventory(bool sandbox, bool includeProtected = false);
 UninstallCommand parse(const QString &command);
 UninstallCommand commandFor(const InstalledApp &app, bool quiet);
 bool sameRegistration(const InstalledApp &a, const InstalledApp &b);

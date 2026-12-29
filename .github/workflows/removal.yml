@@ -16,7 +16,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 18
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Install Qt for the test harness
@@ -24,15 +24,21 @@ jobs:
         run: |
           python -m pip install aqtinstall
           python -m aqt install-qt windows desktop 6.8.3 win64_mingw --archives qtbase -O C:\Qt
+          python -m aqt install-tool windows desktop tools_mingw1310 qt.tools.win64_mingw1310 -O C:\Qt
+          "C:\Qt\Tools\mingw1310_64\bin" >> $env:GITHUB_PATH
           "C:\Qt\6.8.3\mingw_64\bin" >> $env:GITHUB_PATH
       - name: Build against production removal code
         shell: pwsh
         working-directory: tests/integration
         run: |
+          $env:Path="C:\Qt\6.8.3\mingw_64\bin;C:\Qt\Tools\mingw1310_64\bin;"+$env:Path
+          g++ --version
           qmake integration.pro
           mingw32-make -j4 release
       - name: Verify upstream installers and removals
         shell: pwsh
         env:
           LAB_ENVIRONMENT: ${{ runner.environment }}
-        run: ./tests/integration/run.ps1
+        run: |
+          $env:Path="C:\Qt\6.8.3\mingw_64\bin;C:\Qt\Tools\mingw1310_64\bin;"+$env:Path
+          ./tests/integration/run.ps1

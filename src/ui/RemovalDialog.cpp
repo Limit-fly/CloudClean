@@ -60,6 +60,7 @@ RemovalDialog::RemovalDialog(const InstalledApp &app, bool force, const QString 
         QStringList lines{item->text(1)};
         if (index < m_plan.folders.size()) {
             const auto &folder = m_plan.folders.at(index);
+            if (!folder.shortcutTarget.isEmpty()) lines << "→ " + folder.shortcutTarget;
             for (const auto &file : folder.files) lines << Format::bytes(file.size) + "   " + file.path;
             if (folder.skipped) lines << QCoreApplication::translate("CloudClean", "已排除 %1 个链接、只读或不可访问项").arg(folder.skipped);
         } else {
@@ -90,7 +91,7 @@ void RemovalDialog::showPlan()
     for (const auto &folder : m_plan.folders) {
         quint64 bytes = 0;
         for (const auto &file : folder.files) bytes += file.size;
-        auto *row = new QTreeWidgetItem(m_tree, {QCoreApplication::translate("CloudClean", "目录"),folder.path,
+        auto *row = new QTreeWidgetItem(m_tree, {folder.shortcutTarget.isEmpty() ? QCoreApplication::translate("CloudClean", "目录") : QCoreApplication::translate("CloudClean", "快捷方式"),folder.path,
               QCoreApplication::translate("CloudClean", "%1 个文件 · %2").arg(folder.files.size()).arg(Format::bytes(bytes))});
         row->setCheckState(0, Qt::Unchecked);
     }
@@ -113,7 +114,7 @@ void RemovalDialog::apply()
     }
     if (keys.isEmpty() && folders.isEmpty()) return;
     if (!MessageDialog::confirm(this, QCoreApplication::translate("CloudClean", "确认永久删除？"),
-            QCoreApplication::translate("CloudClean", "将清理 %1 个目录和 %2 个注册表项。请先退出程序并备份个人文件。")
+            QCoreApplication::translate("CloudClean", "将清理 %1 个目录或快捷方式和 %2 个注册表项。请先退出程序并备份个人文件。")
                 .arg(folders.size()).arg(keys.size()), QCoreApplication::translate("CloudClean", "永久删除"), QCoreApplication::translate("CloudClean", "取消"))) return;
     m_tree->setEnabled(false);
     m_apply->setEnabled(false);

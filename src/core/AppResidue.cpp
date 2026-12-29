@@ -1,4 +1,5 @@
 #include "core/AppResidue.h"
+#include "core/ShortcutResidue.h"
 #include "core/CleanEngine.h"
 #include "core/FileSafety.h"
 #include "core/RegistryCleaner.h"
@@ -26,6 +27,33 @@ bool safeName(const QString &name)
     const auto id = normalizedName(name);
     return id.size() >= 3 && !common.contains(id) && name.size() < 180 && !name.endsWith('.')
            && !name.endsWith(' ') && !name.contains(QRegularExpression(R"([\\/:*?"<>|\x00-\x1f])"));
+}
+
+// 只剥离可辨识的版本号和架构标记，保留产品名里的数字与标点。
+QString productName(QString name)
+{
+    static const QRegularExpression suffix(
+        R"((?:\s+(?:v?\d+(?:\.\d+)+|\(?(?:x86|x64|32[- ]?bit|64[- ]?bit)\)?))+$)",
+        QRegularExpression::CaseInsensitiveOption);
+    const auto base = name.remove(suffix).trimmed();
+    return safeName(base) ? base : QString();
+}
+
+QStringList dataParents()
+{
+    QStringList paths;
+    for (const auto key : {"LOCALAPPDATA", "APPDATA", "ProgramData"}) {
+        const auto root = qEnvironmentVariable(key);
+        if (QDir::isAbsolutePath(root) && !QDir(root).isRoot()) paths << QDir::cleanPath(root);
+    }
+    paths << QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    paths.removeDuplicates();
+    return paths;
+}
+
+bool sameProduct(const InstalledApp &app, const InstalledApp &other)
+{
+    return normalizedName(productName(app.name)) == normalizedName(productName(other.name));
 }
 
 bool overlaps(const QString &a, const QString &b)
@@ -100,11 +128,7 @@ bool AppResidue::dedicated(const QString &candidate, const QStringList &parents,
     const auto leaf = normalizedName(info.fileName());
     if (!safeName(info.fileName()) || !safeName(app.name)) return false;
     const auto name = normalizedName(app.name);
-    // 仅接受完整产品名，或去除展示名称末尾的版本号和位数。产品名前缀不能证明归属。
-    static const QRegularExpression suffix(
-        R"((?:\s+(?:v?\d+(?:\.\d+)+|\(?(?:x86|x64|32[- ]?bit|64[- ]?bit)\)?))+$)",
-        QRegularExpression::CaseInsensitiveOption);
-    if (name != leaf && normalizedName(QString(app.name).remove(suffix)) != leaf) return false;
+    if (name != leaf && normalizedName(productName(app.name)) != leaf) return false;
     bool allowed = false;
     for (const auto &parent : parents) {
         if (parent.isEmpty()) continue;
@@ -115,8 +139,11 @@ bool AppResidue::dedicated(const QString &candidate, const QStringList &parents,
     }
     if (!allowed) return false;
     for (const auto &other : installed) {
-        if (Uninstaller::sameRegistration(app, other)) continue;
-        if (overlaps(candidate, other.location) || normalizedName(other.name) == name) return false;
+        // HKCU 的两个视图通常映射到同一个键，不能把同一条记录当作另一个产品。
+        auto copy = other;
+        if (copy.user && app.user) copy.view = app.view;
+        if (Uninstaller::sameRegistration(app, copy)) continue;
+        if (overlaps(candidate, other.location) || sameProduct(app,other)) return false;
         for (const auto &cmd : {other.command, other.quietCommand}) {
             const auto exe = RegistryScanner::extractExecutablePath(cmd);
             if (!exe.isEmpty() && CleanEngine::isPathInside(exe, candidate)) return false;
@@ -173,25 +200,28 @@ RemovalPlan AppResidue::inspect(const InstalledApp &app, bool force)
     RemovalPlan plan;
     plan.app = app;
     plan.force = force;
-    const auto apps = Uninstaller::inventory(false);
-    if (!validRegistration(app, force, apps)) { plan.blocked = true; return plan; }
+    const auto apps = Uninstaller::inventory(false, true);
+    if (!validRegistration(app, force, Uninstaller::inventory(false))) { plan.blocked = true; return plan; }
     const auto install = installPath(app);
     const auto parents = installParents();
     const bool owned = dedicated(install, parents, app, apps);
     QStringList candidates;
     if (owned) candidates << install;
-    const QStringList dataRoots{QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation),
-                                QDir::homePath() + "/AppData/Roaming", qEnvironmentVariable("ProgramData")};
+    const auto dataRoots = dataParents();
+    QStringList names{app.name, productName(app.name)};
+    names.removeDuplicates();
     bool unique = safeName(app.name);
-    for (const auto &other : apps)
-        if (!Uninstaller::sameRegistration(app,other) && normalizedName(other.name) == normalizedName(app.name))
-            unique = false;
-    if (unique) {
-        for (const auto &base : dataRoots) {
-            if (base.isEmpty()) continue;
-            const auto root = QDir::cleanPath(base);
-            for (const auto &rel : {app.name, app.publisher + "/" + app.name}) {
-                if (rel != app.name && !safeName(app.publisher)) continue;
+    for (const auto &other : apps) {
+        auto copy = other;
+        if (app.user && copy.user) copy.view = app.view;
+        if (!Uninstaller::sameRegistration(app,copy) && sameProduct(app,copy)) unique = false;
+    }
+    if (unique) for (const auto &root : dataRoots) {
+        if (root.isEmpty()) continue;
+        for (const auto &name : names) {
+            if (!safeName(name)) continue;
+            for (const auto &rel : {name, app.publisher + "/" + name}) {
+                if (rel != name && !safeName(app.publisher)) continue;
                 const auto path = root + "/" + rel;
                 if (dedicated(path,{root},app,apps)) candidates << path;
             }
@@ -208,14 +238,17 @@ RemovalPlan AppResidue::inspect(const InstalledApp &app, bool force)
         if (plan.registry.entries.isEmpty()) { plan.blocked = true; return plan; }
     }
     // 禁止按关键字模糊删除整个厂商分支。仅列出“厂商\产品”精确键和指向独占安装路径的引用。
-    if (unique && safeName(app.publisher)) {
-        const auto product = app.publisher + "\\" + app.name;
+    if (unique && safeName(app.publisher)) for (const auto &name : names) {
+        if (!safeName(name)) continue;
+        const auto product = app.publisher + "\\" + name;
         addKey(plan, RegHive::CurrentUser, "Software\\" + product);
         addKey(plan, RegHive::LocalMachine, "Software\\" + product);
         addKey(plan, RegHive::LocalMachine, "Software\\WOW6432Node\\" + product);
     }
     if (owned) {
+        plan.ownedInstall = install;
         plan.registry.entries += RegistryScanner::references(install).entries;
+        plan.folders += ShortcutResidue::find(install);
     }
     return plan;
 }
@@ -229,15 +262,28 @@ RemovalResult AppResidue::remove(const RemovalPlan &plan, const QSet<QString> &f
         result.blocked = true;
         return result;
     }
-    result.registry = RegistryCleaner::clean(plan.registry, keys, backupRoot);
-    if (result.registry.failed) return result;
-    auto parents = installParents();
-    parents << QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
-            << QDir::homePath() + "/AppData/Roaming" << QDir::cleanPath(qEnvironmentVariable("ProgramData"));
+    // 预览之后新装的同名程序或共享组件会改变归属。先复核，再允许写注册表。
+    const auto all = Uninstaller::inventory(false, true);
+    auto parents = installParents() + dataParents();
+    if (!plan.ownedInstall.isEmpty() && !dedicated(plan.ownedInstall,installParents(),plan.app,all)) {
+        result.blocked = true;
+        return result;
+    }
     for (const auto &folder : plan.folders) {
         if (!folders.contains(folder.path)) continue;
-        if (!dedicated(folder.path, parents, plan.app, apps)) {
-            ++result.files.failedFiles;
+        const bool valid = folder.shortcutTarget.isEmpty()
+            ? dedicated(folder.path,parents,plan.app,all)
+            : ShortcutResidue::unchanged(folder,plan.ownedInstall);
+        if (!valid) { result.blocked = true; return result; }
+    }
+    result.registry = RegistryCleaner::clean(plan.registry, keys, backupRoot);
+    if (result.registry.failed) return result;
+    for (const auto &folder : plan.folders) {
+        if (!folders.contains(folder.path)) continue;
+        if (!folder.shortcutTarget.isEmpty()) {
+            if (ShortcutResidue::unchanged(folder,plan.ownedInstall) && FileSafety::removeUnchanged(folder.files.first()))
+                ++result.files.removedFiles;
+            else ++result.files.failedFiles;
             continue;
         }
         const auto report = removeFiles(folder);
