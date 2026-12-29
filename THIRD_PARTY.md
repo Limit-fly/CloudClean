@@ -1,0 +1,11 @@
+# CloudClean distribution notices
+
+CloudClean project source and the application artwork are distributed under [GPL-3.0-only](LICENSE). Source for releases is published at https://github.com/Limit-fly/CloudClean/tags. Match the program version to the corresponding tag.
+
+The portable Windows archive dynamically loads the following unmodified libraries. Their own licenses remain applicable. They may be replaced with compatible builds. The package includes license texts under `licenses/`.
+
+- Qt 6.12.0 Core, Network, Gui, Widgets, SVG and Windows plugins. Copyright The Qt Company Ltd. and other contributors. Qt source and bundled third-party notices are available in the corresponding [Qt source distributions](https://download.qt.io/archive/qt/6.12/6.12.0/submodules/) for qtbase and qtsvg. See also the included Qt software bills of materials and [Qt licensing](https://doc.qt.io/qt-6/licensing.html).
+- GCC 13.1 runtime libraries libstdc++ and libgcc. Copyright Free Software Foundation, Inc. and contributors. [GCC 13.1 sources](https://ftp.gnu.org/gnu/gcc/gcc-13.1.0/) and the GCC Runtime Library Exception are applicable.
+- MinGW-w64 runtime and winpthreads. See the bundled notices and [upstream source](https://sourceforge.net/projects/mingw-w64/files/).
+
+The Windows integration tests download upstream application installers only inside disposable Windows VMs. These programs and the BCU, WinDirStat and BleachBit projects are not bundled with CloudClean. See [implementation references](docs/windows-integration.md).

@@ -1,4 +1,4 @@
-# 云净清理 CloudClean（v1.2.0 · Windows）
+# 云净清理 CloudClean（v1.3.0 · Windows）
 
 Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理和硬件检测工具，使用 **C++17 + Qt 6.12.0（MinGW 64 位）** 开发。
 
@@ -7,13 +7,13 @@ Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理
 - 硬件信息：概览页展示整机摘要与实时 CPU / 内存占用，10 个子标签详情字段参考《Windows 超级管理器 9.46》。
 - 核心逻辑、后台线程与界面彻底分层，附核心自动化测试与 GUI 鼠标事件冒烟测试。
 
-> **2026-12-29 界面优化**：内存条 / 显示器按设备数量**分栏卡片**展示；显卡 / 网卡 / 硬盘改为 **"设备N：名称"分组标题 + 下方子项**；网卡 IP 地址**每行 4 个、以 `;` 分隔**；分区信息注明**所属物理硬盘**；修复默认字体缺少乘号 `×` 导致显示器页部分字符空白的问题（统一改用 ASCII `x`）。详见 `docs/screenshots/` 中更新后的截图与测试报告。
-
----
-
 项目源代码按 [GNU GPL 3.0](LICENSE)（SPDX: GPL-3.0-only）发布。请从 [GitHub Releases](https://github.com/Limit-fly/CloudClean/releases) 获取发布包。仓库不包含本机扫描结果、私有测试数据和生成的二进制文件。
 
 ## 本次更新
+
+- **卸载残留**。按目标路径检查桌面和开始菜单的快捷方式、程序兼容性标记。快捷方式单独勾选，仅删除链接本身。识别带版本和架构标记的产品，同时保护隐藏组件共用的目录。预览后重新检查安装记录及路径归属。
+- **关于软件 → 检查更新**。手动查询本仓库最新正式版。发现新版后可选择保存完整 ZIP 包。程序校验 GitHub 附件地址、大小和 SHA-256，通过后再提交到所选路径。关闭旧版，解压到新目录，运行新的 CloudClean.exe。可保留旧目录回退。不会后台安装或上传扫描数据。
+- **应用图标**。程序文件、任务栏、窗口与关于页使用同一套带 C 徽章的电脑图标。
 
 - **大文件查找 → 磁盘占用与树状图**。默认扫描系统盘，也可以选择本地目录。点击彩色矩形或目录树可下钻，大小与占比按全部已扫描文件的逻辑大小计算，包含小于筛选阈值的文件。硬链接可能重复计入。扫描支持中途停止，停止后保留部分结果。
 - **大文件列表**。默认阈值为 100 MB（按 1024² 字节换算）。后台最多使用四个工作线程，单次遍历同时统计目录和最大的 500 个匹配文件。搜索只筛选这份列表。双击文件可在资源管理器定位。
@@ -25,53 +25,17 @@ Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理
 
 参考和验证范围见 [Windows 功能说明](docs/windows-integration.md)。
 
-## 一、界面预览
+## 一、获取程序
 
-![1.2 磁盘占用与树状图](docs/screenshots/19_usage_zh.png)
+<img src="assets/cloudclean.png" alt="CloudClean" width="108">
 
-| 1.1 中文大文件查找 | 1.1 英文清理页 |
-| --- | --- |
-| ![大文件查找](docs/screenshots/17_large_zh.png) | ![英文清理](docs/screenshots/18_clean_en.png) |
-
-### 1.0 版界面存档
-
-| 垃圾清理（已展开文件夹与文件） | 注册表清理 |
-| --- | --- |
-| ![垃圾清理](docs/screenshots/01_clean_expanded.png) | ![注册表清理](docs/screenshots/02_registry.png) |
-
-| 硬件概览 | 处理器详情 |
-| --- | --- |
-| ![硬件概览](docs/screenshots/03_hardware_overview.png) | ![处理器](docs/screenshots/04_hw_cpu.png) |
-
-| 内存条 | 显卡 |
-| --- | --- |
-| ![内存条](docs/screenshots/05_hw_memory.png) | ![显卡](docs/screenshots/06_hw_gpu.png) |
-
-| 声卡 | 网卡 |
-| --- | --- |
-| ![声卡](docs/screenshots/07_hw_sound.png) | ![网卡](docs/screenshots/08_hw_network.png) |
-
-| 主板 | 显示器 |
-| --- | --- |
-| ![主板](docs/screenshots/09_hw_board.png) | ![显示器](docs/screenshots/10_hw_monitor.png) |
-
-| 硬盘 | Systeminfo |
-| --- | --- |
-| ![硬盘](docs/screenshots/11_hw_disk.png) | ![Systeminfo](docs/screenshots/12_hw_systeminfo.png) |
-
-| 沙盒演示（可安全体验清理） | 清理记录 / 关于 |
-| --- | --- |
-| ![沙盒](docs/screenshots/13_clean_sandbox.png) | ![清理记录](docs/screenshots/14_history.png) ![关于](docs/screenshots/15_about.png) |
-
-> 以上截图均为本机实际运行截取（详见 `docs/screenshots/`）；注册表页显示本机只读扫描到 85 项无效记录，**未对真实系统执行任何清理操作**。
-
----
+[下载 Windows x64 正式版](https://github.com/Limit-fly/CloudClean/releases/latest) · [查看 Windows 卸载测试](https://github.com/Limit-fly/CloudClean/actions/workflows/removal.yml)
 
 ## 二、快速开始
 
 ### 1. 直接运行（推荐）
 
-可直接运行 `dist/CloudClean/` 内的程序，或完整解压 `dist/CloudClean-1.2.0-win64.zip` 后运行。请保留同目录下的 Qt 运行库与平台插件。
+可直接运行 `dist/CloudClean/` 内的程序，或完整解压 `dist/CloudClean-1.3.0-win64.zip` 后运行。请保留同目录下的 Qt 运行库与平台插件。
 
 ```text
 双击  scripts\run.bat        （等价于运行 dist\CloudClean\CloudClean.exe）
@@ -88,7 +52,7 @@ python scripts/make_demo_sandbox.py                 # 生成 demo_sandbox（约 
 scripts\run.bat --sandbox-root "demo_sandbox" --auto-expand
 ```
 
-> 把 `--sandbox-root` 换成你的实际项目路径；交付目录中已附带生成好的 `demo_sandbox`，可直接双击 `scripts\run_demo.bat` 体验（脚本会自动拼出正确路径）。沙盒中的文件清理仅作用于该目录，大文件查找固定在沙盒根目录，注册表清理与软件卸载禁用。硬件检测仍然只读访问本机。
+> 把 `--sandbox-root` 换成你的实际项目路径；创建好 `demo_sandbox` 后，可直接双击 `scripts\run_demo.bat` 体验（脚本会自动拼出正确路径）。沙盒中的文件清理仅作用于该目录，大文件查找固定在沙盒根目录，注册表清理与软件卸载禁用。硬件检测仍然只读访问本机。
 
 ### 3. 从源码构建
 
@@ -102,7 +66,7 @@ mingw32-make -j4 release
 .\bin\gui_tests.exe --report docs/test_report_gui.md
 ```
 
-发布时使用 Qt 的 <code>windeployqt --release</code> 处理生成的可执行程序及运行库，或在 Git Bash 中运行 <code>bash scripts/deploy.sh</code>。需安装 Qt Concurrent、SVG、Test 和 Linguist 工具。
+使用 Qt 6.12.0 + MinGW 13.1 时，可运行 `scripts/package.ps1` 自动制作包含许可说明的发布压缩包。其他环境可使用 Qt 的 <code>windeployqt --release</code> 处理生成的可执行程序及运行库，或在 Git Bash 中运行 <code>bash scripts/deploy.sh</code>。需安装 Qt Concurrent、SVG、Test 和 Linguist 工具。
 
 构建产物：
 
@@ -212,6 +176,8 @@ CloudClean/
 │   │   ├── CleanEngine.*            勾选文件删除、快照复核、空目录回收、越界/链接保护
 │   │   ├── FileSafety.*             文件句柄、身份及路径校验
 │   │   ├── LargeFiles.*             并行磁盘扫描、目录聚合与最大文件排序
+│   │   ├── ReleaseClient.*          正式版查询、下载与完整性校验
+│   │   ├── ShortcutResidue.*        Windows 快捷方式解析与归属验证
 │   │   ├── AppResidue.*             残留归属、预览快照与按选择清理
 │   │   ├── Uninstaller.*            桌面程序枚举、卸载命令解析与进程跟踪
 │   │   ├── RegistryModels.*         注册表数据模型
@@ -235,7 +201,7 @@ CloudClean/
 │   ├── tests.pro + test_core.cpp         核心自动化测试
 │   └── gui/gui_tests.pro + test_gui.cpp  GUI 自动化冒烟测试
 ├── scripts/                 run_tests.sh / deploy.sh / run.bat / run_demo.bat / make_demo_sandbox.py
-├── docs/                    测试报告、注册表只读扫描明细、界面截图
+├── docs/                    功能说明及测试方法，本机报告不提交到仓库
 ├── bin/                     构建产物（CloudClean.exe / core_tests.exe / gui_tests.exe）
 └── dist/CloudClean/         windeployqt 独立发布包（约 50 MB）
 ```
@@ -252,14 +218,16 @@ CloudClean/
 
 ## 五、自动化测试与实测结果
 
-- [核心测试报告](docs/test_report_core.md) 覆盖清理路径、文件快照、只读及锁定文件、目录保护、过滤选择、大文件排序与取消、卸载命令解析、临时 HKCU 注册表备份、清理与实际导入还原、硬件信息及历史记录。
-- [界面测试报告](docs/test_report_gui.md) 覆盖临时沙盒内的清理、统计、搜索、历史、软硬件页面与中英文切换。
+- [Windows 安装与卸载集成测试](https://github.com/Limit-fly/CloudClean/actions/workflows/removal.yml) 校验官方安装包摘要，逐个安装 Flow Launcher、ScreenToGif、ShareX 和 Greenshot，核对卸载记录、程序文件以及选定残留。仅在 GitHub 托管的临时 Windows 机器运行。
+
+- 核心测试 `tests/test_core.cpp` 覆盖清理路径、文件快照、只读及锁定文件、目录保护、过滤选择、大文件排序与取消、卸载命令解析、临时 HKCU 注册表备份、清理与实际导入还原、硬件信息及历史记录。
+- 界面测试 `tests/gui/test_gui.cpp` 覆盖临时沙盒内的清理、统计、搜索、历史、软硬件页面与中英文切换。
 - 运行 <code>bin\core_tests.exe --inventory-count</code> 可只读统计本机卸载记录和可解析的命令数量。不会启动卸载进程。
 - 使用 `bin/core_tests.exe --disk-bench <目录>` 只读测试扫描速度。详见 [版本对比与测试口径](docs/windows-integration.md#扫描性能)。
 
 ## 六、安全边界与已知限制
 
-1. **验证范围**。实际卸载流程用临时 HKCU 卸载记录和测试程序自身模拟。测试仅删除新建的测试文件与测试键，使用 Windows reg.exe 回导测试备份。没有卸载用户已有程序。第三方卸载器的子进程、提权提示与重启行为需另行验证。
+1. **验证范围**。真实安装卸载在 GitHub 托管的临时 Windows 虚拟机中执行。本地测试仅删除新建的测试文件与测试键，使用 Windows reg.exe 回导测试备份。没有卸载用户已有程序。不同版本的提权提示、重启和自定义子进程行为仍需分别核对。
 2. **权限**。清理器不修改文件权限，文件被占用或无法复核时跳过。注册表 HKLM 项可能需要管理员权限。
 3. **注册表判定**。即使目标文件确实缺失，相关应用也可能正在升级或待修复。除失效缓存外，请自行核对后勾选。还原 .reg 文件不会重新安装软件或恢复文件、权限及服务。
 4. **浏览器缓存**：仅清理 Cache / Code Cache / GPUCache / cache2 / startupCache；运行中的浏览器可能占用部分缓存文件，这些文件会被跳过而不影响浏览器数据。未覆盖 360 浏览器、QQ 浏览器等国内 Chromium 壳浏览器的自定义目录。
@@ -282,4 +250,4 @@ CloudClean/
 
 ---
 
-*文档与截图随代码同步维护；规则改动请同步更新 `src/core/CleanRules.cpp`、`tests/test_core.cpp` 与本 README 的规则表。*
+*文档随代码同步维护；规则改动请同步更新 `src/core/CleanRules.cpp`、`tests/test_core.cpp` 与本 README 的规则表。*

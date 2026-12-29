@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QMap>
+#include <QFileInfo>
 #include <cstdio>
 #include <QTemporaryDir>
 #include <QThread>
@@ -61,8 +62,6 @@ int main(int argc, char **argv)
         while (!find().isEmpty() && clock.elapsed() < 100000) QThread::msleep(350);
         require(find().isEmpty(), "Product deregistered");
     }
-    // Squirrel and Inno can still be releasing their helpers after the parent exits.
-    for (int i = 0; i < 25 && AppResidue::running(app); ++i) QThread::msleep(200);
     const auto plan = AppResidue::inspect(app,id == "force");
     require(!plan.blocked,"Residue scan available");
     QSet<QString> files, keys;
@@ -83,6 +82,12 @@ int main(int argc, char **argv)
     require(find().isEmpty(), "Registration absent after cleanup");
     for (const auto &entry : plan.registry.entries)
         require(RegistryCleaner::capture(entry).isEmpty(),"Selected registry item gone");
+    require(report.files.failedFiles == 0,"No skipped file snapshots");
+    for (const auto &folder : plan.folders) {
+        for (const auto &file : folder.files)
+            if (QFileInfo::exists(file.path) || QFileInfo(file.path).isShortcut())
+                require(false,"Selected file still exists");
+    }
     if (id == "force") require(report.files.removedFiles > 0,"Actual installed files removed");
     qInfo() << "Completed" << product;
 }

@@ -732,6 +732,8 @@ int main(int argc, char *argv[])
             check(usage->currentItem() && usage->currentItem()->parent()
                   && usage->currentItem()->text(0) == "Users",QStringLiteral("点击树状图联动选中最大子目录"));
         }
+        check(findButtonByPrefix(&window, "检查更新") && !QIcon(":/brand/cloudclean.ico").pixmap(32,32).isNull(),
+              QStringLiteral("关于页更新入口和多尺寸程序图标"));
         findButtonByPrefix(&window, "English")->click();
         check(waitFor([&] { return window.windowTitle() == "CloudClean"; }, 4000)
             && findButtonByPrefix(&window, "  Uninstall apps")
@@ -742,6 +744,7 @@ int main(int argc, char *argv[])
         auto *englishModes = window.findChild<QComboBox *>("uninstallMode");
         check(englishModes && englishModes->itemText(1) == "Quiet uninstall"
               && window.findChild<QTabWidget *>("diskTabs")->tabText(1) == "Disk usage and treemap"
+              && findButtonByPrefix(&window, "Check for updates")
               && findButtonByPrefix(&window, "Restore backup"), QStringLiteral("新增卸载、磁盘和还原控件英文切换"));
         if (auto *clean = findButtonByPrefix(&window, "  Disk cleanup")) clean->click();
         QTest::qWait(100);

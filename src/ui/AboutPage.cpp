@@ -1,5 +1,8 @@
 #include <QCoreApplication>
 #include "ui/AboutPage.h"
+#include "ui/UpdatePanel.h"
+#include "core/ReleaseClient.h"
+#include <QIcon>
 
 #include "app/IconProvider.h"
 #include "app/Theme.h"
@@ -47,7 +50,7 @@ AboutPage::AboutPage(QWidget *parent)
     auto *logo = new QLabel(hero);
     logo->setFixedSize(64, 64);
     logo->setAlignment(Qt::AlignCenter);
-    logo->setPixmap(IconProvider::pixmap(QStringLiteral("clean"), 32, Theme::color(Theme::kPrimary)));
+    logo->setPixmap(QIcon(":/brand/cloudclean.ico").pixmap(56,56));
     logo->setStyleSheet(QStringLiteral("background: #FFFFFF; border-radius: 32px;"));
     heroLayout->addWidget(logo, 0, Qt::AlignVCenter);
 
@@ -57,7 +60,7 @@ AboutPage::AboutPage(QWidget *parent)
     titleRow->setSpacing(10);
     auto *title = new QLabel(QCoreApplication::translate("CloudClean", "云净清理 CloudClean"), hero);
     title->setStyleSheet(QStringLiteral("color: #FFFFFF; font-size: 24px; font-weight: 700;"));
-    auto *version = new QLabel(QStringLiteral("v1.2.0  Windows"), hero);
+    auto *version = new QLabel("v" + ReleaseClient::version() + "  Windows", hero);
     version->setStyleSheet(QStringLiteral(
         "background: rgba(255,255,255,0.20); color: #FFFFFF; border-radius: 9px; padding: 2px 10px; font-size: 11px;"));
     titleRow->addWidget(title);
@@ -73,6 +76,7 @@ AboutPage::AboutPage(QWidget *parent)
     heroText->addWidget(desc);
     heroLayout->addLayout(heroText, 1);
     layout->addWidget(hero);
+    layout->addWidget(new UpdatePanel(content));
 
     // ---------------- 功能卡片（2×2） ----------------
     auto *grid = new QGridLayout();
@@ -93,7 +97,7 @@ AboutPage::AboutPage(QWidget *parent)
     grid->addWidget(buildFeatureCard("folder", QCoreApplication::translate("CloudClean", "大文件查找"),
                                      QCoreApplication::translate("CloudClean", "在系统盘或指定目录中按大小筛选文件，双击定位。"), content), 2, 0);
     grid->addWidget(buildFeatureCard("apps", QCoreApplication::translate("CloudClean", "软件卸载"),
-                                     QCoreApplication::translate("CloudClean", "列出桌面软件并逐个确认卸载命令。"), content), 2, 1);
+                                     QCoreApplication::translate("CloudClean", "支持普通、静默和强制卸载，逐项预览残留文件、快捷方式及注册表记录。"), content), 2, 1);
     layout->addLayout(grid);
 
     // ---------------- 技术与说明 ----------------
@@ -114,7 +118,7 @@ AboutPage::AboutPage(QWidget *parent)
         QCoreApplication::translate("CloudClean", "清理规则：规则表位于 src/core/CleanRules.cpp，所有规则只删除文件、不删除目标根目录，不触碰文档、程序安装目录与浏览器书签 / 密码 / Cookie。"),
         QCoreApplication::translate("CloudClean", "注册表判定：采用保守策略，仅当命令指向的绝对路径文件确认不存在、且无有效安装目录或图标时才判定为无效；MSI 安装项一律跳过。"),
         QCoreApplication::translate("CloudClean", "硬件数据源：WMI（ROOT\\CIMV2）、Win32 API、CPUID 指令、注册表 EDID 解析；实时占用率通过 GetSystemTimes / GlobalMemoryStatusEx 采样。"),
-        QCoreApplication::translate("CloudClean", "隐私说明：所有扫描与检测均在本机完成，不联网、不上传任何数据；历史记录与注册表备份保存在本机用户数据目录。"),
+        QCoreApplication::translate("CloudClean", "扫描、历史和备份保留在本机。只有手动检查或下载更新时才会访问 GitHub，不上传扫描结果。"),
     };
     for (const QString &bullet : bullets) {
         auto *label = new QLabel(QStringLiteral("· ") + bullet, notes);

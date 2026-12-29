@@ -1,6 +1,7 @@
 # Generated builds, machine-specific settings and local reports
 /bin/
 /build/
+*_resource.rc
 /dist/
 /demo_sandbox/
 /docs/registry_scan_real.txt

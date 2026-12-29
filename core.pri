@@ -1,7 +1,9 @@
 # 公共核心库配置：被 app/app.pro 与 tests/tests.pro 共同包含。
 # 所有路径都基于本文件所在目录（$$PWD），保证子目录工程中引用一致。
 
-QT += core
+QT += core network
+HEADERS += $$PWD/src/core/ReleaseClient.h
+SOURCES += $$PWD/src/core/ReleaseClient.cpp
 HEADERS += $$PWD/src/core/ShortcutResidue.h
 SOURCES += $$PWD/src/core/ShortcutResidue.cpp
 

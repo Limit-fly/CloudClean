@@ -1,4 +1,5 @@
 #include <QCoreApplication>
+#include "core/ReleaseClient.h"
 #include "app/Sidebar.h"
 
 #include "app/AppPages.h"
@@ -89,7 +90,7 @@ Sidebar::Sidebar(QWidget *parent)
 
     layout->addWidget(diskCard);
     layout->addSpacing(6);
-    auto *versionLabel = new QLabel(QCoreApplication::translate("CloudClean", "云净清理 v1.2.0 · Qt 6"), this);
+    auto *versionLabel = new QLabel(QCoreApplication::translate("CloudClean", "云净清理 v%1 · Qt 6").arg(ReleaseClient::version()), this);
     versionLabel->setAlignment(Qt::AlignCenter);
     versionLabel->setStyleSheet(QStringLiteral("color: #B4B4B8; font-size: 10px; background: transparent;"));
     layout->addWidget(versionLabel);

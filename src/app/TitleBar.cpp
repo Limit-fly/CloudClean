@@ -16,28 +16,6 @@
 
 namespace {
 
-/// 顶栏左侧的圆形 Logo：白色圆底 + 红色清理图标。
-class LogoMark : public QWidget {
-public:
-    explicit LogoMark(QWidget *parent = nullptr)
-        : QWidget(parent)
-    {
-        setFixedSize(36, 36);
-    }
-
-protected:
-    void paintEvent(QPaintEvent *) override
-    {
-        QPainter painter(this);
-        painter.setRenderHint(QPainter::Antialiasing, true);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(Qt::white);
-        painter.drawEllipse(QRectF(1, 1, 34, 34));
-        const QPixmap pm = IconProvider::pixmap(QStringLiteral("clean"), 20, Theme::color(Theme::kPrimary));
-        painter.drawPixmap((width() - 20) / 2, (height() - 20) / 2, pm);
-    }
-};
-
 QPushButton *makeCircleButton(const QString &iconName, const QString &tooltip, QWidget *parent)
 {
     auto *button = new QPushButton(parent);
@@ -79,7 +57,10 @@ TitleBar::TitleBar(QWidget *parent)
     layout->setSpacing(0);
 
     // ---------------- 品牌区 ----------------
-    layout->addWidget(new LogoMark(this));
+    auto *logo = new QLabel(this);
+    logo->setFixedSize(40,40);
+    logo->setPixmap(QIcon(":/brand/cloudclean.ico").pixmap(40,40));
+    layout->addWidget(logo);
     layout->addSpacing(10);
 
     auto *brandBox = new QVBoxLayout();

@@ -26,6 +26,7 @@
 #include <QThread>
 
 #include "core/AppConfig.h"
+#include "core/ReleaseClient.h"
 #include "core/CleanEngine.h"
 #include "core/LargeFiles.h"
 #include "core/Uninstaller.h"
@@ -1101,6 +1102,26 @@ int main(int argc, char *argv[])
     g_report += QStringLiteral("- 测试程序：`bin/core_tests.exe`（Qt %1，%2）\n").arg(QString::fromLatin1(qVersion()), QSysInfo::prettyProductName());
 
     // 可选：对真实注册表执行一次只读扫描并导出明细（供人工核查规则误报，不会删除任何内容）。
+    if (QCoreApplication::arguments().contains("--verify-release")) {
+        // 显式联网验收，下载到临时目录，不替换已安装的文件。
+        ReleaseClient client;
+        QTemporaryDir temp;
+        if (!temp.isValid()) return 1;
+        QObject::connect(&client,&ReleaseClient::failed,[](const QString &error) {
+            qWarning() << error;
+            QCoreApplication::exit(1);
+        });
+        QObject::connect(&client,&ReleaseClient::checked,[&](bool available) {
+            if (available) client.download(temp.filePath(client.release().name));
+            else { qInfo() << "Current"; QCoreApplication::exit(0); }
+        });
+        QObject::connect(&client,&ReleaseClient::saved,[](const QString &path) {
+            qInfo() << "Verified" << QFileInfo(path).fileName() << QFileInfo(path).size();
+            QCoreApplication::exit(0);
+        });
+        client.check("1.2.0");
+        return QCoreApplication::exec();
+    }
     const int regRealArg = QCoreApplication::arguments().indexOf(QStringLiteral("--reg-real"));
     if (regRealArg >= 0) {
         QElapsedTimer regTimer;
@@ -1185,6 +1206,19 @@ int main(int argc, char *argv[])
     testSandboxScanAndClean(temp.path());
     testWindowsTools(temp.path());
     testRemoval(temp.path());
+    section(QStringLiteral("在线更新元数据验证"));
+    ReleaseAsset release;
+    const QByteArray metadata = R"({"draft":false,"prerelease":false,"tag_name":"v1.10.1","assets":[{"name":"CloudClean-1.10.1-win64.zip","size":103,"digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","browser_download_url":"https://github.com/Limit-fly/CloudClean/releases/download/v1.10.1/CloudClean-1.10.1-win64.zip"}]})";
+    check(ReleaseClient::parse(metadata,"1.9.9",release) == ReleaseClient::Available
+          && release.sha256.size()==32 && release.version=="1.10.1",QStringLiteral("按版本号识别更高的正式版"));
+    check(ReleaseClient::parse(metadata,"1.10.1",release) == ReleaseClient::Current
+          && ReleaseClient::parse(metadata,"2.0.0",release) == ReleaseClient::Current,QStringLiteral("禁止重复更新或降级"));
+    for (const auto &bad : {QByteArray(metadata).replace("github.com","example.org"),
+                            QByteArray(metadata).replace("sha256","md5"),
+                            QByteArray(metadata).replace("false","true"),
+                            QByteArray(metadata).replace("103","999999999")})
+        check(ReleaseClient::parse(bad,"1.3.0",release) == ReleaseClient::Invalid && release.url.isEmpty(),
+              QStringLiteral("拒绝非官方地址、无效摘要、预发布或超大包"));
     testRegistry(temp.path());
     testEdid();
     testHardwareLive();

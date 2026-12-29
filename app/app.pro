@@ -3,6 +3,10 @@ QT += core gui widgets svg
 
 TEMPLATE = app
 TARGET = CloudClean
+RC_ICONS = $$PWD/../assets/cloudclean.ico
+VERSION = 1.3.0
+QMAKE_TARGET_PRODUCT = CloudClean
+QMAKE_TARGET_DESCRIPTION = CloudClean for Windows
 CONFIG += c++17
 CONFIG -= app_bundle
 

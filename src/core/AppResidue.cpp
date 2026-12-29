@@ -8,6 +8,7 @@
 #include <QDir>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QThread>
 #include <algorithm>
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -238,6 +239,11 @@ RemovalPlan AppResidue::inspect(const InstalledApp &app, bool force)
     RemovalPlan plan;
     plan.app = app;
     plan.force = force;
+    // 原卸载器可能把收尾工作交给短暂存活的子进程。在后台给它最多五秒退出，
+    // 强制卸载则立即报告占用，不自动关闭程序。
+    if (!force) {
+        for (int i = 0; i < 25 && running(app); ++i) QThread::msleep(200);
+    }
     if (running(app)) { plan.blocked = plan.active = true; return plan; }
     const auto apps = Uninstaller::inventory(false, true);
     if (!validRegistration(app, force, Uninstaller::inventory(false))) { plan.blocked = true; return plan; }
