@@ -18,6 +18,7 @@ struct RemovalPlan {
     QVector<AppFolder> folders;
     RegistryScanResult registry;
     bool blocked = false;
+    bool active = false;
     QString ownedInstall;
 };
 struct RemovalResult {
@@ -28,6 +29,7 @@ struct RemovalResult {
 
 // 强制模式使用扫描时的安装记录。正常卸载后必须先确认原记录已消失。
 namespace AppResidue {
+bool running(const InstalledApp &app);
 RemovalPlan inspect(const InstalledApp &app, bool force);
 RemovalResult remove(const RemovalPlan &plan, const QSet<QString> &folders,
                      const QSet<QString> &keys, const QString &backupRoot);

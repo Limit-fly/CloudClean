@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QMap>
+#include <cstdio>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QElapsedTimer>
@@ -17,6 +18,10 @@ static void require(bool ok, const char *message) {
 int main(int argc, char **argv)
 {
     QCoreApplication application(argc, argv);
+    qInstallMessageHandler([](QtMsgType, const QMessageLogContext &, const QString &message) {
+        std::fprintf(stdout,"%s\n",message.toUtf8().constData());
+        std::fflush(stdout);
+    });
     const auto id = application.arguments().value(1);
     const QMap<QString,QString> products{{"normal","Flow Launcher"},{"quiet","ScreenToGif"},
                                           {"force","Greenshot"},{"inno","ShareX"}};
@@ -40,6 +45,10 @@ int main(int argc, char **argv)
     qInfo() << app.name << app.version << app.location << app.command << app.quietCommand;
     QTemporaryDir backup;
     require(backup.isValid(), "Private registry backup directory");
+    if (application.arguments().contains("--running")) {
+        require(AppResidue::running(app) && AppResidue::inspect(app,true).blocked, "Running application protected");
+        return 0;
+    }
     if (id != "force") {
         Uninstaller::Session session(false);
         require(session.start(app,id != "normal"), "Launched original uninstaller");
@@ -52,6 +61,8 @@ int main(int argc, char **argv)
         while (!find().isEmpty() && clock.elapsed() < 100000) QThread::msleep(350);
         require(find().isEmpty(), "Product deregistered");
     }
+    // Squirrel and Inno can still be releasing their helpers after the parent exits.
+    for (int i = 0; i < 25 && AppResidue::running(app); ++i) QThread::msleep(200);
     const auto plan = AppResidue::inspect(app,id == "force");
     require(!plan.blocked,"Residue scan available");
     QSet<QString> files, keys;

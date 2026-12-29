@@ -2,6 +2,7 @@
 #include "ui/ToolsPages.h"
 #include "ui/DiskUsageView.h"
 #include "ui/RemovalDialog.h"
+#include "core/AppResidue.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QTabWidget>
@@ -394,6 +395,11 @@ void UninstallPage::next()
             (quiet ? QCoreApplication::translate("CloudClean", "静默模式可能直接删除软件，无后续向导。\n") : QString()) + QCoreApplication::translate("CloudClean", "%1\n%2  %3\n\n仅在信任以下卸载程序时继续：\n%4\n%5")
                 .arg(app.name, app.publisher, app.version, command.program, command.arguments),
             QCoreApplication::translate("CloudClean", "运行卸载程序"), QCoreApplication::translate("CloudClean", "取消队列"))) {
+        refresh();
+        return;
+    }
+    if (quiet && AppResidue::running(app)) {
+        MessageDialog::info(this, app.name, QCoreApplication::translate("CloudClean", "程序仍在运行，请完全退出后重试。"));
         refresh();
         return;
     }

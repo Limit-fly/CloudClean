@@ -83,7 +83,7 @@ void RemovalDialog::showPlan()
 {
     m_plan = m_scan.result();
     if (m_plan.blocked) {
-        m_hint->setText(QCoreApplication::translate("CloudClean", "安装记录仍存在、已变化或受 MSI 管理。请刷新列表，优先使用原卸载程序。"));
+        m_hint->setText(m_plan.active ? QCoreApplication::translate("CloudClean", "程序仍在运行，请完全退出后重试。") : QCoreApplication::translate("CloudClean", "安装记录仍存在、已变化或受 MSI 管理。请刷新列表，优先使用原卸载程序。"));
         return;
     }
     m_hint->setText((m_plan.force ? QCoreApplication::translate("CloudClean", "强制卸载会跳过原卸载器。") : QString())

@@ -76,8 +76,8 @@
       <translation>Reading disk usage…</translation>
     </message>
     <message>
-      <source>云净清理 v1.2.0 · Qt 6</source>
-      <translation>CloudClean v1.2.0 · Qt 6</translation>
+      <source>云净清理 v%1 · Qt 6</source>
+      <translation>CloudClean v%1 · Qt 6</translation>
     </message>
     <message>
       <source>剩余 %1</source>
@@ -642,8 +642,8 @@ Review the files before you choose what to remove.</translation>
       <translation>Find the largest files on the system drive or in a folder. Double-click to locate a file.</translation>
     </message>
     <message>
-      <source>列出桌面软件并逐个确认卸载命令。</source>
-      <translation>Review desktop apps and confirm each uninstall command.</translation>
+      <source>支持普通、静默和强制卸载，逐项预览残留文件、快捷方式及注册表记录。</source>
+      <translation>Standard, quiet and forced removal with a preview of leftover files, shortcuts and registry entries.</translation>
     </message>
     <message>
       <source>技术与说明</source>
@@ -666,8 +666,8 @@ Review the files before you choose what to remove.</translation>
       <translation>Hardware data comes from WMI, Win32, CPUID and EDID. CPU and memory are sampled with GetSystemTimes and GlobalMemoryStatusEx.</translation>
     </message>
     <message>
-      <source>隐私说明：所有扫描与检测均在本机完成，不联网、不上传任何数据；历史记录与注册表备份保存在本机用户数据目录。</source>
-      <translation>Scans run locally. History and registry backups are stored in your user data folder.</translation>
+      <source>扫描、历史和备份保留在本机。只有手动检查或下载更新时才会访问 GitHub，不上传扫描结果。</source>
+      <translation>Scans, history and backups stay on this PC. Manual update checks and downloads contact GitHub without sending scan results.</translation>
     </message>
     <message>
       <source>扫描 C 盘中的临时文件、浏览器缓存与系统残留，勾选后一键清理</source>
@@ -2292,8 +2292,8 @@ Continue only if you trust this uninstaller.
       <translation>Confirm permanent deletion</translation>
     </message>
     <message>
-      <source>将清理 %1 个目录和 %2 个注册表项。请先退出程序并备份个人文件。</source>
-      <translation>Clean %1 folders and %2 registry entries? Close the app and back up personal files first.</translation>
+      <source>将清理 %1 个目录或快捷方式和 %2 个注册表项。请先退出程序并备份个人文件。</source>
+      <translation>Clean %1 folders or shortcuts and %2 registry entries? Close the app and back up personal files first.</translation>
     </message>
     <message>
       <source>永久删除</source>
@@ -2348,6 +2348,68 @@ Continue only if you trust this uninstaller.
     <message>
       <source>内容或引用已变化，请重新扫描</source>
       <translation>The entry or referenced file has changed. Rescan first.</translation>
+    </message>
+    <message>
+      <source>快捷方式</source>
+      <translation>Shortcut</translation>
+    </message>
+    <message>
+      <source>无法写入更新包，请检查保存位置。</source>
+      <translation>Cannot write the update package. Check the destination.</translation>
+    </message>
+    <message>
+      <source>下载中断、写入失败或 SHA-256 校验不符，未保存更新包。</source>
+      <translation>Download interrupted, write failed or SHA-256 mismatch. No update saved.</translation>
+    </message>
+    <message>
+      <source>无法获取有效的正式版，请稍后重试或查看发布页。</source>
+      <translation>No valid release found. Retry later or visit Releases.</translation>
+    </message>
+    <message>
+      <source>发布页</source>
+      <translation>Releases</translation>
+    </message>
+    <message>
+      <source>检查更新</source>
+      <translation>Check for updates</translation>
+    </message>
+    <message>
+      <source>正在检查正式版…</source>
+      <translation>Checking for stable releases…</translation>
+    </message>
+    <message>
+      <source>已是最新正式版</source>
+      <translation>You have the latest stable release.</translation>
+    </message>
+    <message>
+      <source>发现新版本 v%1</source>
+      <translation>New version v%1 available</translation>
+    </message>
+    <message>
+      <source>保存新版完整包</source>
+      <translation>Save the full update package</translation>
+    </message>
+    <message>
+      <source>正在下载更新包 %1%</source>
+      <translation>Downloading update %1%</translation>
+    </message>
+    <message>
+      <source>下载完成，SHA-256 校验通过</source>
+      <translation>Downloaded and verified with SHA-256</translation>
+    </message>
+    <message>
+      <source>请退出当前程序，把完整压缩包解压到新目录并运行新版。旧版可保留用于回退。
+%1</source>
+      <translation>Exit CloudClean, extract the full ZIP to a new folder and run the new version. Keep the old folder for rollback.
+%1</translation>
+    </message>
+    <message>
+      <source>打开所在目录</source>
+      <translation>Open folder</translation>
+    </message>
+    <message>
+      <source>程序仍在运行，请完全退出后重试。</source>
+      <translation>The app is running. Exit it completely and try again.</translation>
     </message>
   </context>
 </TS>

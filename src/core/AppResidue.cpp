@@ -11,6 +11,7 @@
 #include <algorithm>
 #ifdef Q_OS_WIN
 #include <windows.h>
+#include <tlhelp32.h>
 #endif
 
 namespace {
@@ -104,6 +105,19 @@ QString installPath(const InstalledApp &app)
     return exe.isEmpty() ? QString() : QFileInfo(exe).absolutePath();
 }
 
+// Squirrel 把更新器直接放到 LocalAppData 下的产品子目录。不得因此将整个
+// LocalAppData 放宽为安装根，必须同时匹配 Update.exe、参数及独立产品目录。
+QStringList allowedParents(const InstalledApp &app)
+{
+    auto parents = installParents();
+    const auto cmd = Uninstaller::parse(app.command);
+    if (QFileInfo(cmd.program).fileName().compare("Update.exe",Qt::CaseInsensitive)==0
+        && cmd.arguments.split(' ',Qt::SkipEmptyParts).contains("--uninstall",Qt::CaseInsensitive)
+        && CleanEngine::samePath(QFileInfo(cmd.program).absolutePath(),installPath(app)))
+        parents << QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    return parents;
+}
+
 void addKey(RemovalPlan &plan, RegHive hive, const QString &path)
 {
     RegistryEntry entry;
@@ -150,6 +164,30 @@ bool AppResidue::dedicated(const QString &candidate, const QStringList &parents,
         }
     }
     return true;
+}
+
+// 只检查进程映像的真实位置，不按进程名猜测，不结束任何进程。
+bool AppResidue::running(const InstalledApp &app)
+{
+    const auto dir = installPath(app);
+    if (!dedicated(dir,allowedParents(app),app,{})) return false;
+    const HANDLE list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
+    if (list == INVALID_HANDLE_VALUE) return false;
+    PROCESSENTRY32W item{};
+    item.dwSize = sizeof(item);
+    bool active = false;
+    if (Process32FirstW(list,&item)) do {
+        HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,item.th32ProcessID);
+        if (!process) continue;
+        wchar_t path[32768];
+        DWORD size = 32768;
+        if (QueryFullProcessImageNameW(process,0,path,&size))
+            active = CleanEngine::isPathInside(QDir::fromNativeSeparators(QString::fromWCharArray(path,size)),dir);
+        CloseHandle(process);
+        if (active) break;
+    } while (Process32NextW(list,&item));
+    CloseHandle(list);
+    return active;
 }
 
 AppFolder AppResidue::collect(const QString &root)
@@ -200,10 +238,11 @@ RemovalPlan AppResidue::inspect(const InstalledApp &app, bool force)
     RemovalPlan plan;
     plan.app = app;
     plan.force = force;
+    if (running(app)) { plan.blocked = plan.active = true; return plan; }
     const auto apps = Uninstaller::inventory(false, true);
     if (!validRegistration(app, force, Uninstaller::inventory(false))) { plan.blocked = true; return plan; }
     const auto install = installPath(app);
-    const auto parents = installParents();
+    const auto parents = allowedParents(app);
     const bool owned = dedicated(install, parents, app, apps);
     QStringList candidates;
     if (owned) candidates << install;
@@ -258,14 +297,14 @@ RemovalResult AppResidue::remove(const RemovalPlan &plan, const QSet<QString> &f
 {
     RemovalResult result;
     const auto apps = Uninstaller::inventory(false);
-    if (plan.blocked || !validRegistration(plan.app, plan.force, apps)) {
+    if (plan.blocked || running(plan.app) || !validRegistration(plan.app, plan.force, apps)) {
         result.blocked = true;
         return result;
     }
     // 预览之后新装的同名程序或共享组件会改变归属。先复核，再允许写注册表。
     const auto all = Uninstaller::inventory(false, true);
     auto parents = installParents() + dataParents();
-    if (!plan.ownedInstall.isEmpty() && !dedicated(plan.ownedInstall,installParents(),plan.app,all)) {
+    if (!plan.ownedInstall.isEmpty() && !dedicated(plan.ownedInstall,allowedParents(plan.app),plan.app,all)) {
         result.blocked = true;
         return result;
     }

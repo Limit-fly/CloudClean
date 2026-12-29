@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Only run on newly allocated GitHub VMs. Never install on the developer's desktop.
 $ErrorActionPreference = 'Stop'
+$env:QT_FORCE_STDERR_LOGGING = '1'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:LAB_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted runner required' }
 $cases = @(
     @('normal','Flow Launcher','Flow-Launcher/Flow.Launcher/releases/download/v1.19.5/Flow-Launcher-Setup.exe','DDB90B892185B5179AB9DE89A92B703AD998B12E86CEF8A32E71B948E9E7D666','--silent'),
@@ -32,8 +33,22 @@ foreach ($case in $cases) {
         }
         $installed = Test-Path -LiteralPath $binary
         Write-Host "Installer succeeded, expected binary $binary present=$installed"
+        if (!$installed) { throw "Expected primary binary missing" }
+        if ($mode -in 'force','inno') {
+            # The upstream installers launch the app automatically. Only close that exact new
+            # binary in this disposable VM, after checking the production protection.
+            Start-Sleep -Seconds 3
+            $launched = Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $binary }
+            if ($launched) {
+                & ./bin/removal_integration.exe $mode --running
+                if ($LASTEXITCODE) { throw 'Running app safeguard failed' }
+                $launched | Stop-Process -Force
+                Start-Sleep -Seconds 2
+            }
+        }
         & ./bin/removal_integration.exe $mode
         if ($LASTEXITCODE) { throw "Verification failed $LASTEXITCODE" }
+        for ($i = 0; $i -lt 20 -and (Test-Path -LiteralPath $binary); $i++) { Start-Sleep -Milliseconds 250 }
         if (!$installed -or (Test-Path -LiteralPath $binary)) { throw "Check installed binary path $binary" }
         Write-Host "$name $mode PASSED"
         Add-Content $env:GITHUB_STEP_SUMMARY "- $name ($mode) passed"
