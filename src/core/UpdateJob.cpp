@@ -102,7 +102,10 @@ bool UpdateJob::commit()
         return false;
     }
     go.close();
+    // go 已发布，暂存区归助手所有。退出时 QProgressDialog 的 canceled 信号
+    // 不能再把已交接的更新报告为失败，也不能清除助手的备份。
     m_stage->setAutoRemove(false);
+    m_stage.reset();
     return true;
 }
 

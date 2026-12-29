@@ -21,7 +21,7 @@ int main(int argc, char **argv)
     UpdatePanel panel(nullptr);
     panel.configure(dir+"/lab.ini",false,[]{return false;});
     auto *job = panel.findChild<UpdateJob *>();
-    bool consent = false, handedOff = false;
+    bool consent = false, handedOff = false, failed = false;
     qWarning() << "Startup setting" << panel.findChild<QCheckBox *>("startupUpdates")->isChecked();
     QObject::connect(job,&UpdateJob::preparing,&app,[]{qWarning()<<"Download verified, preparing";});
     QObject::connect(job,&UpdateJob::progress,&app,[](int p){if (p==100) qWarning()<<"Download complete";});
@@ -43,12 +43,12 @@ int main(int argc, char **argv)
             button->click();
         }
     });
-    QObject::connect(job,&UpdateJob::failed,&app,[&](const QString &why) { qCritical()<<why; app.exit(5); });
+    QObject::connect(job,&UpdateJob::failed,&app,[&](const QString &why) { failed = true; qCritical()<<why; app.exit(5); });
     QObject::connect(job,&UpdateJob::ready,&app,[&] { handedOff = true; qWarning()<<"Handed off"; });
     QTimer::singleShot(75000,&app,[&]{app.exit(6);});
     input.start(100);
     panel.show();
     QTimer::singleShot(500,&panel,&UpdatePanel::startup);
     const int code = app.exec();
-    return code ? code : (consent && handedOff ? 0 : 7);
+    return code ? code : (consent && handedOff && !failed ? 0 : 7);
 }

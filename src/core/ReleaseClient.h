@@ -18,7 +18,7 @@ class ReleaseClient : public QObject {
     Q_OBJECT
 public:
     using QObject::QObject;
-    static QString version() { return QStringLiteral("1.4.0"); }
+    static QString version() { return QStringLiteral("1.4.1"); }
     enum State { Invalid, Current, Available };
     static State parse(const QByteArray &json, const QString &current, ReleaseAsset &asset);
     void check(const QString &current = version());

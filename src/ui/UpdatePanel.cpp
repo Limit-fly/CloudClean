@@ -63,7 +63,10 @@ UpdatePanel::UpdatePanel(QWidget *parent) : QFrame(parent)
     });
     connect(m_job,&UpdateJob::ready,this,[this] {
         if (m_busy()) { m_job->cancel(); return; }
-        if (m_job->commit()) QCoreApplication::quit();
+        if (m_job->commit()) {
+            m_progress->hide();
+            QCoreApplication::quit();
+        }
     });
 }
 
