@@ -7,6 +7,8 @@
 #include <QPushButton>
 #include <QDir>
 #include <QDebug>
+#include <QCheckBox>
+#include <QLabel>
 
 int main(int argc, char **argv)
 {
@@ -20,20 +22,30 @@ int main(int argc, char **argv)
     panel.configure(dir+"/lab.ini",false,[]{return false;});
     auto *job = panel.findChild<UpdateJob *>();
     bool consent = false, handedOff = false;
+    qWarning() << "Startup setting" << panel.findChild<QCheckBox *>("startupUpdates")->isChecked();
+    QObject::connect(job,&UpdateJob::preparing,&app,[]{qWarning()<<"Download verified, preparing";});
+    QObject::connect(job,&UpdateJob::progress,&app,[](int p){if (p==100) qWarning()<<"Download complete";});
     QTimer input;
     QObject::connect(&input,&QTimer::timeout,&app,[&] {
-        auto *popup = qobject_cast<MessageDialog *>(app.activeModalWidget());
-        if (!popup || consent) return;
+        static int ticks=0;
+        if (++ticks % 50 == 0)
+            qWarning()<<"Panel state" << job->version() << job->busy() << app.activeModalWidget()
+                      << panel.findChild<QLabel *>()->text();
+        // Use the two button roles, not a localized caption or OS foreground focus.
+        auto *popup = panel.findChild<MessageDialog *>();
+        if (!popup || !popup->isVisible() || consent || job->version().isEmpty()) return;
         auto *button = popup->findChild<QPushButton *>("dialogPrimary");
-        if (button && button->text()==QStringLiteral("更新并重启")) {
+        if (button && popup->findChild<QPushButton *>("dialogGhost")) {
+            qWarning() << "Prompt active" << (popup==app.activeModalWidget()) << "caption matches"
+                       << (button->text()==QStringLiteral("更新并重启"));
             qInfo() << "Verified startup prompt; consenting to" << job->version();
             consent = true;
             button->click();
         }
     });
     QObject::connect(job,&UpdateJob::failed,&app,[&](const QString &why) { qCritical()<<why; app.exit(5); });
-    QObject::connect(job,&UpdateJob::ready,&app,[&] { handedOff = true; });
-    QTimer::singleShot(150000,&app,[&]{app.exit(6);});
+    QObject::connect(job,&UpdateJob::ready,&app,[&] { handedOff = true; qWarning()<<"Handed off"; });
+    QTimer::singleShot(75000,&app,[&]{app.exit(6);});
     input.start(100);
     panel.show();
     QTimer::singleShot(500,&panel,&UpdatePanel::startup);
