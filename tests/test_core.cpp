@@ -27,6 +27,7 @@
 
 #include "core/AppConfig.h"
 #include "core/ReleaseClient.h"
+#include <QTimer>
 #include "core/CleanEngine.h"
 #include "core/LargeFiles.h"
 #include "core/Uninstaller.h"
@@ -1113,11 +1114,23 @@ int main(int argc, char *argv[])
         });
         QObject::connect(&client,&ReleaseClient::checked,[&](bool available) {
             if (available) client.download(temp.filePath(client.release().name));
-            else { qInfo() << "Current"; QCoreApplication::exit(0); }
+            else { qWarning() << "Expected a release newer than 1.2.0"; QCoreApplication::exit(1); }
         });
         QObject::connect(&client,&ReleaseClient::saved,[](const QString &path) {
             qInfo() << "Verified" << QFileInfo(path).fileName() << QFileInfo(path).size();
             QCoreApplication::exit(0);
+        });
+        int lastStep = -1;
+        QObject::connect(&client,&ReleaseClient::progress,[&](int percent) {
+            if (percent / 10 != lastStep) {
+                lastStep = percent / 10;
+                qInfo() << "Download" << percent;
+            }
+        });
+        QTimer::singleShot(1200000,&client,[&] {
+            qWarning() << "Timed out";
+            client.cancel();
+            QCoreApplication::exit(2);
         });
         client.check("1.2.0");
         return QCoreApplication::exec();

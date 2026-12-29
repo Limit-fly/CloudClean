@@ -1,0 +1,43 @@
+name: Verify public update
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verify-update.yml', 'src/core/ReleaseClient.*']
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v5
+        id: toolchain
+        with:
+          path: C:\Qt
+          key: qt-6.8.3-mingw1310-windows-lab-1
+      - name: Install Qt for the test harness
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          python -m pip install aqtinstall
+          python -m aqt install-qt windows desktop 6.8.3 win64_mingw --archives qtbase -O C:\Qt
+          python -m aqt install-tool windows desktop tools_mingw1310 qt.tools.win64_mingw1310 -O C:\Qt
+          "C:\Qt\Tools\mingw1310_64\bin" >> $env:GITHUB_PATH
+          "C:\Qt\6.8.3\mingw_64\bin" >> $env:GITHUB_PATH
+      - name: Check a public release using the production Qt client
+        shell: pwsh
+        working-directory: tests
+        run: |
+          $env:Path="C:\Qt\6.8.3\mingw_64\bin;C:\Qt\Tools\mingw1310_64\bin;"+$env:Path
+          $env:QT_FORCE_STDERR_LOGGING = '1'
+          qmake tests.pro
+          mingw32-make -j4 release
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          ../bin/core_tests.exe --verify-release
+          if ($LASTEXITCODE) { throw 'Could not verify the public release' }
