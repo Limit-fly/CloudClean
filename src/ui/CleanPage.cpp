@@ -103,9 +103,9 @@ void CleanPage::buildUi()
     auto *titleBox = new QVBoxLayout();
     titleBox->setSpacing(4);
     auto *title = new QLabel(QCoreApplication::translate("CloudClean", "垃圾清理"), this);
-    title->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 26px; font-weight: 700; background: transparent;"));
+    Theme::set(title,QStringLiteral("color: #1F1F1F; font-size: 26px; font-weight: 700; background: transparent;"));
     auto *subtitle = new QLabel(QCoreApplication::translate("CloudClean", "扫描 C 盘中的临时文件、浏览器缓存与系统残留，勾选后一键清理"), this);
-    subtitle->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
+    Theme::set(subtitle,QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
     titleBox->addWidget(title);
     titleBox->addWidget(subtitle);
     header->addLayout(titleBox);
@@ -113,7 +113,7 @@ void CleanPage::buildUi()
 
     m_rescanButton = new QPushButton(QCoreApplication::translate("CloudClean", "  重新扫描"), this);
     m_rescanButton->setObjectName(QStringLiteral("pillGhost"));
-    m_rescanButton->setIcon(IconProvider::icon(QStringLiteral("refresh"), 15, QColor(0x55, 0x55, 0x5A)));
+    m_rescanButton->setIcon(Theme::icon(QStringLiteral("refresh"), 15, "#55555A"));
     m_rescanButton->setIconSize(QSize(15, 15));
     m_rescanButton->setCursor(Qt::PointingHandCursor);
     connect(m_rescanButton, &QPushButton::clicked, this, &CleanPage::onRescanClicked);
@@ -134,7 +134,7 @@ void CleanPage::buildUi()
     auto *summaryCard = new QFrame(this);
     summaryCard->setObjectName(QStringLiteral("summaryCard"));
     summaryCard->setFixedHeight(86);
-    summaryCard->setStyleSheet(QStringLiteral(
+    Theme::set(summaryCard,QStringLiteral(
         "QFrame#summaryCard { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #FFF3F3, stop:0.55 #FFF8F8, stop:1 #FFFFFF);"
         " border: 1px solid #FFE0E0; border-radius: 14px; }"
         "QLabel { background: transparent; border: none; }"));
@@ -142,12 +142,17 @@ void CleanPage::buildUi()
     summaryLayout->setContentsMargins(24, 12, 16, 12);
     summaryLayout->setSpacing(8);
 
+    auto *buddy = new QLabel(summaryCard);
+    buddy->setProperty("buddy",true);
+    buddy->setPixmap(QIcon(":/brand/cloudclean.ico").pixmap(62,62));
+    buddy->setVisible(Theme::current().preset == 0);
+    summaryLayout->addWidget(buddy);
     auto *summaryLeft = new QVBoxLayout();
     summaryLeft->setSpacing(0);
     m_selectedSizeLabel = new QLabel(QStringLiteral("—"), summaryCard);
-    m_selectedSizeLabel->setStyleSheet(QStringLiteral("color: #EC4141; font-size: 28px; font-weight: 700;"));
+    Theme::set(m_selectedSizeLabel,QStringLiteral("color: #EC4141; font-size: 28px; font-weight: 700;"));
     m_captionLabel = new QLabel(QCoreApplication::translate("CloudClean", "正在准备扫描…"), summaryCard);
-    m_captionLabel->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 12px;"));
+    Theme::set(m_captionLabel,QStringLiteral("color: #8A8A8E; font-size: 12px;"));
     summaryLeft->addWidget(m_selectedSizeLabel);
     summaryLeft->addWidget(m_captionLabel);
     summaryLayout->addLayout(summaryLeft);
@@ -197,7 +202,7 @@ void CleanPage::buildUi()
     summaryLayout->addWidget(m_selectNoneButton);
     summaryLayout->addSpacing(4);
     auto *divider = new QLabel(QStringLiteral("|"), summaryCard);
-    divider->setStyleSheet(QStringLiteral("color: #E4E4E7; font-size: 12px;"));
+    Theme::set(divider,QStringLiteral("color: #E4E4E7; font-size: 12px;"));
     summaryLayout->addWidget(divider);
     summaryLayout->addSpacing(4);
     summaryLayout->addWidget(m_expandButton);
@@ -207,14 +212,14 @@ void CleanPage::buildUi()
     // ---------------- 清理树卡片（内含扫描中 / 清理树 / 空状态 / 清理中 四个视图） ----------------
     auto *treeCard = new QFrame(this);
     treeCard->setObjectName(QStringLiteral("treeCard"));
-    treeCard->setStyleSheet(QStringLiteral(
+    Theme::set(treeCard,QStringLiteral(
         "QFrame#treeCard { background: #FFFFFF; border: 1px solid #ECECEF; border-radius: 12px; }"));
     auto *cardLayout = new QVBoxLayout(treeCard);
     cardLayout->setContentsMargins(1, 1, 1, 1);
     cardLayout->setSpacing(0);
 
     m_stack = new QStackedWidget(treeCard);
-    m_stack->setStyleSheet(QStringLiteral("QStackedWidget { background: transparent; border: none; }"));
+    Theme::set(m_stack,QStringLiteral("QStackedWidget { background: transparent; border: none; }"));
     m_stack->addWidget(buildScanView());    // 0 扫描中
     m_stack->addWidget(buildTreeView());    // 1 清理树
     m_stack->addWidget(buildEmptyView());   // 2 空状态
@@ -226,9 +231,9 @@ void CleanPage::buildUi()
     auto *footer = new QHBoxLayout();
     footer->setSpacing(6);
     auto *shieldIcon = new QLabel(this);
-    shieldIcon->setPixmap(IconProvider::pixmap(QStringLiteral("shield"), 14, QColor(0x9A, 0x9A, 0x9E)));
+    Theme::labelIcon(shieldIcon, QStringLiteral("shield"), 14, "#9A9A9E");
     auto *hint = new QLabel(QCoreApplication::translate("CloudClean", "临时文件保留最近 24 小时的修改。清理不可撤销，请先检查勾选项。"), this);
-    hint->setStyleSheet(QStringLiteral("color: #9A9A9E; font-size: 12px; background: transparent;"));
+    Theme::set(hint,QStringLiteral("color: #9A9A9E; font-size: 12px; background: transparent;"));
     footer->addWidget(shieldIcon);
     footer->addWidget(hint);
     footer->addStretch(1);
@@ -256,12 +261,12 @@ QWidget *CleanPage::buildScanView()
 
     auto *title = new QLabel(QCoreApplication::translate("CloudClean", "正在扫描 C 盘垃圾…"), view);
     title->setAlignment(Qt::AlignCenter);
-    title->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 16px; font-weight: 700; background: transparent;"));
+    Theme::set(title,QStringLiteral("color: #1F1F1F; font-size: 16px; font-weight: 700; background: transparent;"));
     layout->addWidget(title);
 
     m_scanStatusLabel = new QLabel(QCoreApplication::translate("CloudClean", "准备扫描…"), view);
     m_scanStatusLabel->setAlignment(Qt::AlignCenter);
-    m_scanStatusLabel->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
+    Theme::set(m_scanStatusLabel,QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
     m_scanStatusLabel->setMinimumWidth(420);
     layout->addWidget(m_scanStatusLabel, 0, Qt::AlignHCenter);
 
@@ -332,18 +337,18 @@ QWidget *CleanPage::buildEmptyView()
     auto *iconLabel = new QLabel(view);
     iconLabel->setFixedSize(76, 76);
     iconLabel->setAlignment(Qt::AlignCenter);
-    iconLabel->setPixmap(IconProvider::pixmap(QStringLiteral("check"), 34, Theme::color(Theme::kPrimary)));
-    iconLabel->setStyleSheet(QStringLiteral("background: #FFF1F1; border-radius: 38px;"));
+    Theme::labelIcon(iconLabel, QStringLiteral("check"), 34, Theme::kPrimary);
+    Theme::set(iconLabel,QStringLiteral("background: #FFF1F1; border-radius: 38px;"));
     layout->addWidget(iconLabel, 0, Qt::AlignHCenter);
 
     auto *title = new QLabel(QCoreApplication::translate("CloudClean", "C 盘很干净，没有发现可清理的垃圾"), view);
     title->setAlignment(Qt::AlignCenter);
-    title->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 17px; font-weight: 700; background: transparent;"));
+    Theme::set(title,QStringLiteral("color: #1F1F1F; font-size: 17px; font-weight: 700; background: transparent;"));
     layout->addWidget(title);
 
     auto *sub = new QLabel(QCoreApplication::translate("CloudClean", "临时文件、缓存与日志都在正常范围内，可点击右上角「重新扫描」再检查一次"), view);
     sub->setAlignment(Qt::AlignCenter);
-    sub->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
+    Theme::set(sub,QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
     layout->addWidget(sub);
 
     layout->addStretch(1);
@@ -364,7 +369,7 @@ QWidget *CleanPage::buildCleaningView()
 
     auto *title = new QLabel(QCoreApplication::translate("CloudClean", "正在清理垃圾文件…"), view);
     title->setAlignment(Qt::AlignCenter);
-    title->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 16px; font-weight: 700; background: transparent;"));
+    Theme::set(title,QStringLiteral("color: #1F1F1F; font-size: 16px; font-weight: 700; background: transparent;"));
     layout->addWidget(title);
 
     m_cleanProgress = new QProgressBar(view);
@@ -372,20 +377,20 @@ QWidget *CleanPage::buildCleaningView()
     m_cleanProgress->setTextVisible(false);
     m_cleanProgress->setRange(0, 100);
     m_cleanProgress->setValue(0);
-    m_cleanProgress->setStyleSheet(QStringLiteral(
+    Theme::set(m_cleanProgress,QStringLiteral(
         "QProgressBar { background: #F1F1F3; border: none; border-radius: 4px; }"
         "QProgressBar::chunk { background: #EC4141; border-radius: 4px; }"));
     layout->addWidget(m_cleanProgress, 0, Qt::AlignHCenter);
 
     m_cleanStatusLabel = new QLabel(QCoreApplication::translate("CloudClean", "准备清理…"), view);
     m_cleanStatusLabel->setAlignment(Qt::AlignCenter);
-    m_cleanStatusLabel->setStyleSheet(QStringLiteral("color: #55555A; font-size: 13px; background: transparent;"));
+    Theme::set(m_cleanStatusLabel,QStringLiteral("color: #55555A; font-size: 13px; background: transparent;"));
     layout->addWidget(m_cleanStatusLabel);
 
     m_cleanPathLabel = new QLabel(view);
     m_cleanPathLabel->setAlignment(Qt::AlignCenter);
     m_cleanPathLabel->setFixedWidth(520);
-    m_cleanPathLabel->setStyleSheet(QStringLiteral("color: #9A9A9E; font-size: 12px; background: transparent;"));
+    Theme::set(m_cleanPathLabel,QStringLiteral("color: #9A9A9E; font-size: 12px; background: transparent;"));
     layout->addWidget(m_cleanPathLabel, 0, Qt::AlignHCenter);
 
     layout->addSpacing(6);
@@ -509,7 +514,7 @@ QTreeWidgetItem *CleanPage::makeCategoryItem(int c)
     const CleanCategory &category = m_result.categories.at(c);
     auto *item = new QTreeWidgetItem();
     item->setText(0, category.name);
-    item->setIcon(0, IconProvider::icon(category.icon, 18, Theme::color(Theme::kPrimary)));
+    item->setIcon(0, Theme::icon(category.icon, 18, Theme::kPrimary));
     item->setData(0, CheckDelegate::CheckRole, categoryState(category));
     item->setData(0, CheckDelegate::KindRole, static_cast<int>(CheckDelegate::CategoryKind));
     item->setData(0, CheckDelegate::LevelRole, 0);
@@ -576,7 +581,7 @@ QTreeWidgetItem *CleanPage::makeFileItem(int c, int t, int start, int count)
     const JunkFile &file = target.files.at(start);
     auto *item = new QTreeWidgetItem();
     item->setText(0, file.name);
-    item->setIcon(0, IconProvider::icon(QStringLiteral("file"), 18, QColor(0xB0, 0xB0, 0xB6)));
+    item->setIcon(0, Theme::icon(QStringLiteral("file"), 18, "#B0B0B6"));
     item->setData(0, CheckDelegate::CheckRole, file.checked ? 1 : 0);
     item->setData(0, CheckDelegate::KindRole, static_cast<int>(CheckDelegate::FileKind));
     item->setData(0, CheckDelegate::LevelRole, 2);
@@ -628,7 +633,7 @@ QTreeWidgetItem *CleanPage::makeRemainderItem(int c, int t, int start, int count
 
     auto *item = new QTreeWidgetItem();
     item->setText(0, QCoreApplication::translate("CloudClean", "其余 %1 个较小文件").arg(Format::count(static_cast<quint64>(count))));
-    item->setIcon(0, IconProvider::icon(QStringLiteral("file"), 18, QColor(0xB0, 0xB0, 0xB6)));
+    item->setIcon(0, Theme::icon(QStringLiteral("file"), 18, "#B0B0B6"));
     item->setData(0, CheckDelegate::CheckRole, state);
     item->setData(0, CheckDelegate::KindRole, static_cast<int>(CheckDelegate::FileKind));
     item->setData(0, CheckDelegate::LevelRole, 2);

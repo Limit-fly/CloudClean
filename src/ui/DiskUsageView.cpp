@@ -1,3 +1,4 @@
+#include "app/Theme.h"
 #include <QCoreApplication>
 #include "ui/DiskUsageView.h"
 #include "core/Format.h"
@@ -54,7 +55,7 @@ private:
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
-        p.fillRect(rect(), Qt::white);
+        p.fillRect(rect(), Theme::color(Theme::kBackground));
         quint64 total = 0;
         for (const auto &r : parts) total += r.bytes;
         if (!total) {
@@ -113,7 +114,7 @@ DiskUsageView::DiskUsageView(QWidget *parent) : QWidget(parent)
     m_tree->setUniformRowHeights(true);
     m_tree->setColumnWidth(0, 174);
     m_tree->setColumnWidth(1, 94);
-    m_tree->setStyleSheet("QTreeWidget{border:1px solid #ECECEF} QTreeWidget::item{height:27px}");
+    Theme::set(m_tree,"QTreeWidget{border:1px solid #ECECEF} QTreeWidget::item{height:27px}");
     split->addWidget(m_tree);
     m_map = new FolderMap;
     m_map->setObjectName("folderMap");

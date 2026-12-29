@@ -1,6 +1,10 @@
 # 界面层源码清单（不含 main.cpp）：桌面程序 app.pro 与 GUI 自动化测试 gui_tests.pro 共用。
 
 QT += concurrent
+HEADERS += $$PWD/src/ui/AppearanceDialog.h
+SOURCES += $$PWD/src/ui/AppearanceDialog.cpp
+HEADERS += $$PWD/src/core/UpdateJob.h
+SOURCES += $$PWD/src/core/UpdateJob.cpp
 RESOURCES += $$PWD/assets/cloudclean.qrc
 HEADERS += $$PWD/src/ui/UpdatePanel.h
 SOURCES += $$PWD/src/ui/UpdatePanel.cpp

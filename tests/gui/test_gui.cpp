@@ -12,6 +12,8 @@
  * 控制台只输出 ASCII 的 PASS/FAIL 行，中文明细写入 Markdown 报告文件。
  */
 #include <QApplication>
+#include <QCheckBox>
+#include "ui/AppearanceDialog.h"
 #include <QDialog>
 #include <QDir>
 #include <QElapsedTimer>
@@ -52,6 +54,8 @@
 #include "ui/HistoryPage.h"
 #include "ui/RegistryPage.h"
 #include "ui/widgets/CheckDelegate.h"
+#include "app/Sidebar.h"
+#include <QTreeWidgetItemIterator>
 #include "ui/widgets/MessageDialog.h"
 
 static int g_pass = 0;
@@ -198,6 +202,7 @@ private:
 
 int main(int argc, char *argv[])
 {
+    if (qEnvironmentVariableIsSet("CLOUDCLEAN_CAPTURE_TESTS")) qputenv("USERNAME","CloudClean");
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("CloudCleanGuiTests"));
     QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
@@ -258,6 +263,55 @@ int main(int argc, char *argv[])
     check(scanDone, QStringLiteral("后台扫描完成且界面恢复空闲"));
     QTest::qWait(150);
 
+    const bool capture = qEnvironmentVariableIsSet("CLOUDCLEAN_CAPTURE_TESTS");
+    if (capture) {
+        // 只调整截图所用的显示文字，不暴露测试机的临时目录。
+        for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+            auto label = (*it)->data(0,CheckDelegate::SecondaryRole).toString();
+            if (label.contains(env.root))
+                (*it)->setData(0,CheckDelegate::SecondaryRole,label.replace(env.root,"C:/"));
+        }
+    }
+    const auto configFile=config.appDataDir+"/settings.ini";
+    auto *startup = window.findChild<QCheckBox *>("startupUpdates");
+    check(startup && startup->isChecked(),QStringLiteral("启用启动检查默认设置，沙盒不联网"));
+    if (startup) {
+        startup->click();
+        check(!QSettings(configFile,QSettings::IniFormat).value("updates/startup",true).toBool(),QStringLiteral("关闭自动更新检查并保存"));
+        startup->click();
+    }
+    for (int i=0;i<4;i++) {
+        AppearanceDialog dialog(configFile,&window);
+        dialog.show();
+        QTest::qWait(70);
+        dialog.findChild<QPushButton *>("preset"+QString::number(i))->click();
+        auto *box=dialog.findChild<QCheckBox *>("darkMode");
+        if (box->isChecked()!=(i==3)) box->click();
+        check(Theme::current().preset==i && Theme::current().dark==(i==3),QStringLiteral("主题预览 %1").arg(i));
+        if (qEnvironmentVariableIsSet("CLOUDCLEAN_CAPTURE_TESTS") && i==0)
+            dialog.grab().save("build/appearance.png");
+        findButtonByPrefix(&dialog,"应用主题")->click();
+        QTest::qWait(120);
+        if (capture) {
+            constexpr quint64 gb = 1ULL<<30;
+            window.findChild<Sidebar *>()->setDiskUsage({500*gb,180*gb,320*gb,64.0});
+            window.grab().save("build/theme-"+QString::number(i)+".png");
+        }
+    }
+    Theme::load(configFile);
+    check(Theme::current().dark && Theme::current().preset==3,QStringLiteral("深色预设保存与重载"));
+    auto custom=Theme::current();
+    custom.accent=QColor("#C65F2D"); custom.header=QColor("#162A39"); custom.radius=4;
+    Theme::save(configFile,custom);
+    Theme::load(configFile);
+    check(Theme::current().accent==custom.accent && Theme::corners()==4,QStringLiteral("自定义强调色与圆角保存"));
+    {
+        AppearanceDialog dialog(configFile,&window);
+        dialog.findChild<QPushButton *>("preset1")->click();
+        dialog.reject();
+        check(Theme::current().header==custom.header && Theme::corners()==4,QStringLiteral("取消预览恢复原自定义配色"));
+    }
+    Theme::save(configFile,{});
     check(tree->topLevelItemCount() == 3, QStringLiteral("清理树包含 3 个非空分类"), QString::number(tree->topLevelItemCount()));
     QTreeWidgetItem *sysTemp = findTopItemByName(tree, QStringLiteral("系统临时文件"));
     QTreeWidgetItem *userTemp = findTopItemByName(tree, QStringLiteral("用户临时文件"));
@@ -744,7 +798,7 @@ int main(int argc, char *argv[])
         auto *englishModes = window.findChild<QComboBox *>("uninstallMode");
         check(englishModes && englishModes->itemText(1) == "Quiet uninstall"
               && window.findChild<QTabWidget *>("diskTabs")->tabText(1) == "Disk usage and treemap"
-              && findButtonByPrefix(&window, "Check for updates")
+              && findButtonByPrefix(&window, "Appearance") && findButtonByPrefix(&window, "Check for updates")
               && findButtonByPrefix(&window, "Restore backup"), QStringLiteral("新增卸载、磁盘和还原控件英文切换"));
         if (auto *clean = findButtonByPrefix(&window, "  Disk cleanup")) clean->click();
         QTest::qWait(100);

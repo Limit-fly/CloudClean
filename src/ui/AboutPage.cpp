@@ -31,7 +31,7 @@ AboutPage::AboutPage(QWidget *parent)
     root->addWidget(scroll);
 
     auto *content = new QWidget();
-    content->setStyleSheet(QStringLiteral("background: transparent;"));
+    Theme::set(content,QStringLiteral("background: transparent;"));
     auto *layout = new QVBoxLayout(content);
     layout->setContentsMargins(32, 24, 24, 24);
     layout->setSpacing(14);
@@ -39,7 +39,7 @@ AboutPage::AboutPage(QWidget *parent)
     // ---------------- 品牌卡片 ----------------
     auto *hero = new QFrame(content);
     hero->setObjectName(QStringLiteral("aboutHero"));
-    hero->setStyleSheet(QStringLiteral(
+    Theme::set(hero,QStringLiteral(
         "QFrame#aboutHero { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #E0343C, stop:0.52 #EC4141, stop:1 #F46A6E);"
         " border-radius: 16px; }"
         "QLabel { background: transparent; border: none; }"));
@@ -51,7 +51,7 @@ AboutPage::AboutPage(QWidget *parent)
     logo->setFixedSize(64, 64);
     logo->setAlignment(Qt::AlignCenter);
     logo->setPixmap(QIcon(":/brand/cloudclean.ico").pixmap(56,56));
-    logo->setStyleSheet(QStringLiteral("background: #FFFFFF; border-radius: 32px;"));
+    Theme::set(logo,QStringLiteral("background: #FFFFFF; border-radius: 32px;"));
     heroLayout->addWidget(logo, 0, Qt::AlignVCenter);
 
     auto *heroText = new QVBoxLayout();
@@ -59,20 +59,20 @@ AboutPage::AboutPage(QWidget *parent)
     auto *titleRow = new QHBoxLayout();
     titleRow->setSpacing(10);
     auto *title = new QLabel(QCoreApplication::translate("CloudClean", "云净清理 CloudClean"), hero);
-    title->setStyleSheet(QStringLiteral("color: #FFFFFF; font-size: 24px; font-weight: 700;"));
+    Theme::set(title,QStringLiteral("color: #FFFFFF; font-size: 24px; font-weight: 700;"));
     auto *version = new QLabel("v" + ReleaseClient::version() + "  Windows", hero);
-    version->setStyleSheet(QStringLiteral(
+    Theme::set(version,QStringLiteral(
         "background: rgba(255,255,255,0.20); color: #FFFFFF; border-radius: 9px; padding: 2px 10px; font-size: 11px;"));
     titleRow->addWidget(title);
     titleRow->addWidget(version, 0, Qt::AlignVCenter);
     titleRow->addStretch(1);
     heroText->addLayout(titleRow);
 
-    auto *desc = new QLabel(QCoreApplication::translate("CloudClean", "网易云音乐风格界面的 C 盘垃圾清理、无效注册表清理与硬件信息检测工具。\n"
+    auto *desc = new QLabel(QCoreApplication::translate("CloudClean", "清理系统盘与无效注册表项，卸载桌面软件，查看硬件信息。\n"
                                            "先看清每一项将被清理的文件夹与文件，再由你决定清理什么。"),
                             hero);
     desc->setWordWrap(true);
-    desc->setStyleSheet(QStringLiteral("color: rgba(255,255,255,0.90); font-size: 13px;"));
+    Theme::set(desc,QStringLiteral("color: rgba(255,255,255,0.90); font-size: 13px;"));
     heroText->addWidget(desc);
     heroLayout->addLayout(heroText, 1);
     layout->addWidget(hero);
@@ -103,14 +103,14 @@ AboutPage::AboutPage(QWidget *parent)
     // ---------------- 技术与说明 ----------------
     auto *notes = new QFrame(content);
     notes->setObjectName(QStringLiteral("aboutNotes"));
-    notes->setStyleSheet(QStringLiteral(
+    Theme::set(notes,QStringLiteral(
         "QFrame#aboutNotes { background: #FFFFFF; border: 1px solid #ECECEF; border-radius: 14px; }"
         "QLabel { background: transparent; border: none; }"));
     auto *notesLayout = new QVBoxLayout(notes);
     notesLayout->setContentsMargins(22, 18, 22, 18);
     notesLayout->setSpacing(8);
     auto *notesTitle = new QLabel(QCoreApplication::translate("CloudClean", "技术与说明"), notes);
-    notesTitle->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 14px; font-weight: 700;"));
+    Theme::set(notesTitle,QStringLiteral("color: #1F1F1F; font-size: 14px; font-weight: 700;"));
     notesLayout->addWidget(notesTitle);
 
     const QStringList bullets = {
@@ -118,13 +118,13 @@ AboutPage::AboutPage(QWidget *parent)
         QCoreApplication::translate("CloudClean", "清理规则：规则表位于 src/core/CleanRules.cpp，所有规则只删除文件、不删除目标根目录，不触碰文档、程序安装目录与浏览器书签 / 密码 / Cookie。"),
         QCoreApplication::translate("CloudClean", "注册表判定：采用保守策略，仅当命令指向的绝对路径文件确认不存在、且无有效安装目录或图标时才判定为无效；MSI 安装项一律跳过。"),
         QCoreApplication::translate("CloudClean", "硬件数据源：WMI（ROOT\\CIMV2）、Win32 API、CPUID 指令、注册表 EDID 解析；实时占用率通过 GetSystemTimes / GlobalMemoryStatusEx 采样。"),
-        QCoreApplication::translate("CloudClean", "扫描、历史和备份保留在本机。只有手动检查或下载更新时才会访问 GitHub，不上传扫描结果。"),
+        QCoreApplication::translate("CloudClean", "扫描、历史和备份保留在本机。更新检查会访问 GitHub，不上传扫描结果。启动检查可在上方关闭。"),
     };
     for (const QString &bullet : bullets) {
         auto *label = new QLabel(QStringLiteral("· ") + bullet, notes);
         label->setWordWrap(true);
         label->setTextFormat(Qt::PlainText);
-        label->setStyleSheet(QStringLiteral("color: #5E5E63; font-size: 12px;"));
+        Theme::set(label,QStringLiteral("color: #5E5E63; font-size: 12px;"));
         notesLayout->addWidget(label);
     }
     layout->addWidget(notes);
@@ -137,7 +137,7 @@ QWidget *AboutPage::buildFeatureCard(const QString &icon, const QString &title, 
 {
     auto *card = new QFrame(parent);
     card->setObjectName(QStringLiteral("featureCard"));
-    card->setStyleSheet(QStringLiteral(
+    Theme::set(card,QStringLiteral(
         "QFrame#featureCard { background: #FFFFFF; border: 1px solid #ECECEF; border-radius: 14px; }"
         "QLabel { background: transparent; border: none; }"));
     auto *layout = new QVBoxLayout(card);
@@ -147,18 +147,18 @@ QWidget *AboutPage::buildFeatureCard(const QString &icon, const QString &title, 
     auto *tile = new QLabel(card);
     tile->setFixedSize(40, 40);
     tile->setAlignment(Qt::AlignCenter);
-    tile->setPixmap(IconProvider::pixmap(icon, 20, Theme::color(Theme::kPrimary)));
-    tile->setStyleSheet(QStringLiteral("background: #FFF1F1; border-radius: 11px;"));
+    Theme::labelIcon(tile, icon, 20, Theme::kPrimary);
+    Theme::set(tile,QStringLiteral("background: #FFF1F1; border-radius: 11px;"));
     layout->addWidget(tile);
 
     auto *titleLabel = new QLabel(title, card);
-    titleLabel->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 15px; font-weight: 700;"));
+    Theme::set(titleLabel,QStringLiteral("color: #1F1F1F; font-size: 15px; font-weight: 700;"));
     layout->addWidget(titleLabel);
 
     auto *descLabel = new QLabel(description, card);
     descLabel->setWordWrap(true);
     descLabel->setTextFormat(Qt::PlainText);
-    descLabel->setStyleSheet(QStringLiteral("color: #6C6C71; font-size: 12px;"));
+    Theme::set(descLabel,QStringLiteral("color: #6C6C71; font-size: 12px;"));
     layout->addWidget(descLabel, 1);
     return card;
 }

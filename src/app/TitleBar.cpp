@@ -24,7 +24,7 @@ QPushButton *makeCircleButton(const QString &iconName, const QString &tooltip, Q
     button->setIconSize(QSize(16, 16));
     button->setCursor(Qt::PointingHandCursor);
     button->setToolTip(tooltip);
-    button->setStyleSheet(QStringLiteral(
+    Theme::set(button,QStringLiteral(
         "QPushButton { background: rgba(255,255,255,0.14); border: none; border-radius: 15px; }"
         "QPushButton:hover { background: rgba(255,255,255,0.28); }"
         "QPushButton:pressed { background: rgba(255,255,255,0.38); }"
@@ -67,9 +67,9 @@ TitleBar::TitleBar(QWidget *parent)
     brandBox->setContentsMargins(0, 0, 0, 0);
     brandBox->setSpacing(1);
     auto *brandTitle = new QLabel(QCoreApplication::translate("CloudClean", "云净清理"), this);
-    brandTitle->setStyleSheet(QStringLiteral("color: #FFFFFF; font-size: 19px; font-weight: 700; background: transparent;"));
+    Theme::set(brandTitle,QStringLiteral("color: #FFFFFF; font-size: 19px; font-weight: 700; background: transparent;"));
     auto *brandSub = new QLabel(QCoreApplication::translate("CloudClean", "CloudClean · C 盘清理与硬件检测"), this);
-    brandSub->setStyleSheet(QStringLiteral("color: rgba(255,255,255,0.78); font-size: 10px; background: transparent;"));
+    Theme::set(brandSub,QStringLiteral("color: rgba(255,255,255,0.78); font-size: 10px; background: transparent;"));
     brandBox->addWidget(brandTitle);
     brandBox->addWidget(brandSub);
     layout->addLayout(brandBox);
@@ -110,18 +110,18 @@ TitleBar::TitleBar(QWidget *parent)
     m_avatarLabel = new QLabel(QCoreApplication::translate("CloudClean", "云"), this);
     m_avatarLabel->setAlignment(Qt::AlignCenter);
     m_avatarLabel->setFixedSize(28, 28);
-    m_avatarLabel->setStyleSheet(QStringLiteral(
-        "background: rgba(255,255,255,0.94); color: #EC4141; border-radius: 14px; font-size: 13px; font-weight: 700;"));
+    Theme::set(m_avatarLabel,QStringLiteral(
+        "background: rgba(255,255,255,0.94); color: %BUTTON%; border-radius: 13px; font-size: 13px; font-weight: 700;"));
     layout->addWidget(m_avatarLabel);
     layout->addSpacing(8);
 
     m_userLabel = new QLabel(QCoreApplication::translate("CloudClean", "本地用户"), this);
-    m_userLabel->setStyleSheet(QStringLiteral("color: #FFFFFF; font-size: 13px; background: transparent;"));
+    Theme::set(m_userLabel,QStringLiteral("color: #FFFFFF; font-size: 13px; background: transparent;"));
     layout->addWidget(m_userLabel);
     layout->addSpacing(4);
     auto *userChevron = new QLabel(this);
     userChevron->setPixmap(IconProvider::pixmap(QStringLiteral("chevronDown"), 12, QColor(255, 255, 255, 200)));
-    userChevron->setStyleSheet(QStringLiteral("background: transparent;"));
+    Theme::set(userChevron,QStringLiteral("background: transparent;"));
     layout->addWidget(userChevron);
     layout->addSpacing(22);
 
@@ -135,9 +135,9 @@ TitleBar::TitleBar(QWidget *parent)
         "QPushButton#winBtn:pressed { background: rgba(255,255,255,0.28); }"
         "QPushButton#winClose:hover { background: #C93038; }"
         "QPushButton#winClose:pressed { background: #B0262E; }");
-    m_minButton->setStyleSheet(winButtonStyle);
-    m_maxButton->setStyleSheet(winButtonStyle);
-    m_closeButton->setStyleSheet(winButtonStyle);
+    Theme::set(m_minButton,winButtonStyle);
+    Theme::set(m_maxButton,winButtonStyle);
+    Theme::set(m_closeButton,winButtonStyle);
     m_minButton->setToolTip(QCoreApplication::translate("CloudClean", "最小化"));
     m_maxButton->setToolTip(QCoreApplication::translate("CloudClean", "最大化 / 还原"));
     m_closeButton->setToolTip(QCoreApplication::translate("CloudClean", "关闭"));
@@ -194,12 +194,20 @@ void TitleBar::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event)
     QPainter painter(this);
-    // 网易云标志性的红色渐变顶栏，右侧略亮，增加层次感。
     QLinearGradient gradient(0, 0, width(), 0);
-    gradient.setColorAt(0.0, QColor(0xE2, 0x35, 0x3D));
-    gradient.setColorAt(0.55, QColor(0xEC, 0x41, 0x41));
-    gradient.setColorAt(1.0, QColor(0xF0, 0x52, 0x55));
+    gradient.setColorAt(0.0,Theme::header());
+    gradient.setColorAt(1.0,Theme::header(true));
     painter.fillRect(rect(), gradient);
+    if (Theme::current().preset==0 || Theme::current().preset==3) {
+        // 细小光点呼应显示器和星夜主题，避开主标题。
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        for (int i=0; i<64; ++i) {
+            painter.setBrush(QColor(240,255,255,22+(i*29)%54));
+            const int r = i%4==0 ? 2 : 1;
+            painter.drawEllipse(QPoint(260+i*97%qMax(1,width()-380),i*41%height()),r,r);
+        }
+    }
     painter.setPen(QColor(0, 0, 0, 18));
     painter.drawLine(0, height() - 1, width(), height() - 1);
 }

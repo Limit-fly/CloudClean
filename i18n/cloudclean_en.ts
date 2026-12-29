@@ -612,7 +612,7 @@
       <translation>CloudClean</translation>
     </message>
     <message>
-      <source>网易云音乐风格界面的 C 盘垃圾清理、无效注册表清理与硬件信息检测工具。
+      <source>清理系统盘与无效注册表项，卸载桌面软件，查看硬件信息。
 先看清每一项将被清理的文件夹与文件，再由你决定清理什么。</source>
       <translation>Clean up your system drive and registry, uninstall desktop apps and inspect hardware.
 Review the files before you choose what to remove.</translation>
@@ -664,10 +664,6 @@ Review the files before you choose what to remove.</translation>
     <message>
       <source>硬件数据源：WMI（ROOT\CIMV2）、Win32 API、CPUID 指令、注册表 EDID 解析；实时占用率通过 GetSystemTimes / GlobalMemoryStatusEx 采样。</source>
       <translation>Hardware data comes from WMI, Win32, CPUID and EDID. CPU and memory are sampled with GetSystemTimes and GlobalMemoryStatusEx.</translation>
-    </message>
-    <message>
-      <source>扫描、历史和备份保留在本机。只有手动检查或下载更新时才会访问 GitHub，不上传扫描结果。</source>
-      <translation>Scans, history and backups stay on this PC. Manual update checks and downloads contact GitHub without sending scan results.</translation>
     </message>
     <message>
       <source>扫描 C 盘中的临时文件、浏览器缓存与系统残留，勾选后一键清理</source>
@@ -2386,22 +2382,8 @@ Continue only if you trust this uninstaller.
       <translation>New version v%1 available</translation>
     </message>
     <message>
-      <source>保存新版完整包</source>
-      <translation>Save the full update package</translation>
-    </message>
-    <message>
       <source>正在下载更新包 %1%</source>
       <translation>Downloading update %1%</translation>
-    </message>
-    <message>
-      <source>下载完成，SHA-256 校验通过</source>
-      <translation>Downloaded and verified with SHA-256</translation>
-    </message>
-    <message>
-      <source>请退出当前程序，把完整压缩包解压到新目录并运行新版。旧版可保留用于回退。
-%1</source>
-      <translation>Exit CloudClean, extract the full ZIP to a new folder and run the new version. Keep the old folder for rollback.
-%1</translation>
     </message>
     <message>
       <source>打开所在目录</source>
@@ -2410,6 +2392,106 @@ Continue only if you trust this uninstaller.
     <message>
       <source>程序仍在运行，请完全退出后重试。</source>
       <translation>The app is running. Exit it completely and try again.</translation>
+    </message>
+    <message>
+      <source>外观设置</source>
+      <translation>Appearance</translation>
+    </message>
+    <message>
+      <source>云净伙伴</source>
+      <translation>Cloud Buddy</translation>
+    </message>
+    <message>
+      <source>云朵红</source>
+      <translation>Cloud Red</translation>
+    </message>
+    <message>
+      <source>薄荷工作台</source>
+      <translation>Mint</translation>
+    </message>
+    <message>
+      <source>星夜紫</source>
+      <translation>Starlight</translation>
+    </message>
+    <message>
+      <source>更新包校验或解压失败，旧版未改动。</source>
+      <translation>Verification or extraction failed. Your current version is unchanged.</translation>
+    </message>
+    <message>
+      <source>更新助手缺失或安装目录不可写。请从发布页获取完整包。</source>
+      <translation>Update helper missing or folder not writable. Download the full ZIP from Releases.</translation>
+    </message>
+    <message>
+      <source>无法启动更新助手，旧版未改动。</source>
+      <translation>Could not start the updater. Your current version is unchanged.</translation>
+    </message>
+    <message>
+      <source>更新已取消。</source>
+      <translation>Update canceled.</translation>
+    </message>
+    <message>
+      <source>无法交接更新，旧版未改动。</source>
+      <translation>Could not hand off the update. Your current version is unchanged.</translation>
+    </message>
+    <message>
+      <source>扫描、历史和备份保留在本机。更新检查会访问 GitHub，不上传扫描结果。启动检查可在上方关闭。</source>
+      <translation>Scans, history and backups stay on this PC. Update checks contact GitHub without uploading scan results. You can turn off startup checks above.</translation>
+    </message>
+    <message>
+      <source>选择界面主题</source>
+      <translation>Choose a theme</translation>
+    </message>
+    <message>
+      <source>深色模式</source>
+      <translation>Dark mode</translation>
+    </message>
+    <message>
+      <source>强调色</source>
+      <translation>Accent</translation>
+    </message>
+    <message>
+      <source>顶栏颜色</source>
+      <translation>Title bar</translation>
+    </message>
+    <message>
+      <source>圆角</source>
+      <translation>Corners</translation>
+    </message>
+    <message>
+      <source>恢复预设</source>
+      <translation>Reset preset</translation>
+    </message>
+    <message>
+      <source>应用主题</source>
+      <translation>Apply theme</translation>
+    </message>
+    <message>
+      <source>启动时检查更新</source>
+      <translation>Check on startup</translation>
+    </message>
+    <message>
+      <source>软件更新</source>
+      <translation>Software update</translation>
+    </message>
+    <message>
+      <source>正在校验并解压，稍后将自动重启…</source>
+      <translation>Verifying and extracting. CloudClean will restart shortly…</translation>
+    </message>
+    <message>
+      <source>新版未能正常启动，已自动恢复旧版。</source>
+      <translation>The new version could not start. Your previous version was restored.</translation>
+    </message>
+    <message>
+      <source>当前版本 v%1。确认后自动下载、校验并安装，云净清理将重启。安装失败或新版未正常启动时会尝试恢复旧版。</source>
+      <translation>Installed version v%1. CloudClean will download, verify, install and restart. If installation or startup fails, it will try to restore your previous version.</translation>
+    </message>
+    <message>
+      <source>更新并重启</source>
+      <translation>Update and restart</translation>
+    </message>
+    <message>
+      <source>稍后再说</source>
+      <translation>Later</translation>
     </message>
   </context>
 </TS>

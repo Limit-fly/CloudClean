@@ -31,9 +31,9 @@ HistoryPage::HistoryPage(CleanHistory *history, QWidget *parent)
     auto *titleBox = new QVBoxLayout();
     titleBox->setSpacing(4);
     auto *title = new QLabel(QCoreApplication::translate("CloudClean", "清理记录"), this);
-    title->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 26px; font-weight: 700; background: transparent;"));
+    Theme::set(title,QStringLiteral("color: #1F1F1F; font-size: 26px; font-weight: 700; background: transparent;"));
     m_captionLabel = new QLabel(QCoreApplication::translate("CloudClean", "记录每次垃圾清理与注册表清理的结果，保存在本地 history.json"), this);
-    m_captionLabel->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
+    Theme::set(m_captionLabel,QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
     titleBox->addWidget(title);
     titleBox->addWidget(m_captionLabel);
     header->addLayout(titleBox);
@@ -41,7 +41,7 @@ HistoryPage::HistoryPage(CleanHistory *history, QWidget *parent)
 
     m_clearButton = new QPushButton(QCoreApplication::translate("CloudClean", "  清空记录"), this);
     m_clearButton->setObjectName(QStringLiteral("pillGhost"));
-    m_clearButton->setIcon(IconProvider::icon(QStringLiteral("clean"), 15, QColor(0x55, 0x55, 0x5A)));
+    m_clearButton->setIcon(Theme::icon(QStringLiteral("clean"), 15, "#55555A"));
     m_clearButton->setIconSize(QSize(15, 15));
     m_clearButton->setCursor(Qt::PointingHandCursor);
     connect(m_clearButton, &QPushButton::clicked, this, &HistoryPage::onClearClicked);
@@ -51,14 +51,14 @@ HistoryPage::HistoryPage(CleanHistory *history, QWidget *parent)
     // ---------------- 列表 / 空状态 ----------------
     auto *card = new QFrame(this);
     card->setObjectName(QStringLiteral("historyCard"));
-    card->setStyleSheet(QStringLiteral(
+    Theme::set(card,QStringLiteral(
         "QFrame#historyCard { background: #FFFFFF; border: 1px solid #ECECEF; border-radius: 12px; }"));
     auto *cardLayout = new QVBoxLayout(card);
     cardLayout->setContentsMargins(1, 1, 1, 1);
     cardLayout->setSpacing(0);
 
     m_stack = new QStackedWidget(card);
-    m_stack->setStyleSheet(QStringLiteral("QStackedWidget { background: transparent; border: none; }"));
+    Theme::set(m_stack,QStringLiteral("QStackedWidget { background: transparent; border: none; }"));
 
     // 0：空状态
     auto *emptyPage = new QWidget(m_stack);
@@ -69,16 +69,16 @@ HistoryPage::HistoryPage(CleanHistory *history, QWidget *parent)
     auto *emptyIcon = new QLabel(emptyPage);
     emptyIcon->setFixedSize(76, 76);
     emptyIcon->setAlignment(Qt::AlignCenter);
-    emptyIcon->setPixmap(IconProvider::pixmap(QStringLiteral("history"), 34, Theme::color(Theme::kPrimary)));
-    emptyIcon->setStyleSheet(QStringLiteral("background: #FFF1F1; border-radius: 38px;"));
+    Theme::labelIcon(emptyIcon, QStringLiteral("history"), 34, Theme::kPrimary);
+    Theme::set(emptyIcon,QStringLiteral("background: #FFF1F1; border-radius: 38px;"));
     emptyLayout->addWidget(emptyIcon, 0, Qt::AlignHCenter);
     auto *emptyTitle = new QLabel(QCoreApplication::translate("CloudClean", "还没有清理记录"), emptyPage);
     emptyTitle->setAlignment(Qt::AlignCenter);
-    emptyTitle->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 17px; font-weight: 700; background: transparent;"));
+    Theme::set(emptyTitle,QStringLiteral("color: #1F1F1F; font-size: 17px; font-weight: 700; background: transparent;"));
     emptyLayout->addWidget(emptyTitle);
     auto *emptySub = new QLabel(QCoreApplication::translate("CloudClean", "完成一次垃圾清理或注册表清理后，结果会自动记录在这里，方便回顾释放了多少空间"), emptyPage);
     emptySub->setAlignment(Qt::AlignCenter);
-    emptySub->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
+    Theme::set(emptySub,QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
     emptyLayout->addWidget(emptySub);
     emptyLayout->addStretch(1);
     m_stack->addWidget(emptyPage);
@@ -90,7 +90,7 @@ HistoryPage::HistoryPage(CleanHistory *history, QWidget *parent)
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->viewport()->setStyleSheet(QStringLiteral("background: transparent;"));
     m_listContainer = new QWidget();
-    m_listContainer->setStyleSheet(QStringLiteral("background: transparent;"));
+    Theme::set(m_listContainer,QStringLiteral("background: transparent;"));
     m_listLayout = new QVBoxLayout(m_listContainer);
     m_listLayout->setContentsMargins(16, 14, 16, 14);
     m_listLayout->setSpacing(10);
@@ -135,7 +135,7 @@ void HistoryPage::rebuild()
     for (const HistoryRecord &record : records) {
         auto *row = new QFrame(m_listContainer);
         row->setObjectName(QStringLiteral("historyRow"));
-        row->setStyleSheet(QStringLiteral(
+        Theme::set(row,QStringLiteral(
             "QFrame#historyRow { background: #FCFCFD; border: 1px solid #F1F1F3; border-radius: 10px; }"
             "QLabel { background: transparent; border: none; }"));
         auto *rowLayout = new QHBoxLayout(row);
@@ -148,7 +148,7 @@ void HistoryPage::rebuild()
         tile->setAlignment(Qt::AlignCenter);
         tile->setPixmap(IconProvider::pixmap(isRegistry ? QStringLiteral("registry") : QStringLiteral("clean"), 19,
                                             Theme::color(Theme::kPrimary)));
-        tile->setStyleSheet(QStringLiteral("background: #FFF1F1; border-radius: 10px;"));
+        Theme::set(tile,QStringLiteral("background: #FFF1F1; border-radius: 10px;"));
         rowLayout->addWidget(tile, 0, Qt::AlignVCenter);
 
         auto *textBox = new QVBoxLayout();
@@ -156,10 +156,10 @@ void HistoryPage::rebuild()
         auto *topLine = new QHBoxLayout();
         topLine->setSpacing(8);
         auto *typeChip = new QLabel(isRegistry ? QCoreApplication::translate("CloudClean", "注册表清理") : QCoreApplication::translate("CloudClean", "垃圾清理"), row);
-        typeChip->setStyleSheet(QStringLiteral(
+        Theme::set(typeChip,QStringLiteral(
             "background: #FFF1F1; color: #EC4141; border-radius: 8px; padding: 1px 8px; font-size: 11px; font-weight: 600;"));
         auto *timeLabel = new QLabel(record.time, row);
-        timeLabel->setStyleSheet(QStringLiteral("color: #9A9A9E; font-size: 12px;"));
+        Theme::set(timeLabel,QStringLiteral("color: #9A9A9E; font-size: 12px;"));
         topLine->addWidget(typeChip);
         topLine->addWidget(timeLabel);
         topLine->addStretch(1);
@@ -168,7 +168,7 @@ void HistoryPage::rebuild()
         auto *summary = new QLabel(record.summary, row);
         summary->setWordWrap(true);
         summary->setTextFormat(Qt::PlainText);
-        summary->setStyleSheet(QStringLiteral("color: #26262A; font-size: 13px;"));
+        Theme::set(summary,QStringLiteral("color: #26262A; font-size: 13px;"));
         textBox->addWidget(summary);
         rowLayout->addLayout(textBox, 1);
 
@@ -183,7 +183,7 @@ void HistoryPage::rebuild()
         } else {
             metric->setText(QStringLiteral("—"));
         }
-        metric->setStyleSheet(QStringLiteral("color: #EC4141; font-size: 16px; font-weight: 700;"));
+        Theme::set(metric,QStringLiteral("color: #EC4141; font-size: 16px; font-weight: 700;"));
         rowLayout->addWidget(metric, 0, Qt::AlignVCenter);
 
         m_listLayout->addWidget(row);

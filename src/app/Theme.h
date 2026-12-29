@@ -4,10 +4,35 @@
 #include <QString>
 
 /**
- * @brief 视觉主题：网易云音乐风格的配色与全局样式表（红 + 白 + 浅灰）。
+ * @brief 视觉主题：预设、自定义色、深浅模式与全局样式表。
  * 所有界面文件只引用这里的颜色常量与 objectName 约定，便于统一换肤。
  */
+class QWidget;
+class QLabel;
+#include <QIcon>
+
 namespace Theme {
+
+struct Options {
+    int preset = 0;
+    bool dark = false;
+    QColor accent, header; // 无效值表示沿用预设
+    int radius = -1;
+};
+Options current();
+void load(const QString &settings);
+void save(const QString &settings, const Options &options);
+void apply(const Options &options);
+void set(QWidget *widget, const QString &source);
+QIcon icon(const QString &name,int size,const QColor &base);
+void labelIcon(QLabel *label,const QString &name,int size,const QColor &base);
+QColor ink(const QColor &base);
+QColor header(bool right = false);
+QColor primary();
+QString presetName(int index);
+QColor swatch(int index, bool header);
+int corners();
+
 
 inline constexpr const char *kPrimary = "#EC4141";      ///< 网易云红
 inline constexpr const char *kPrimaryDark = "#D7353D";
@@ -31,7 +56,7 @@ inline constexpr const char *kWarning = "#E6A23C";
 
 inline QColor color(const char *hex)
 {
-    return QColor(QString::fromLatin1(hex));
+    return ink(QColor(QString::fromLatin1(hex)));
 }
 
 /// 应用级全局样式表（字体、按钮、输入框、标签页、滚动条、树视图等）。

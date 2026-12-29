@@ -9,6 +9,8 @@
 #include "core/CleanHistory.h"
 #include "core/SystemMetrics.h"
 #include "ui/AboutPage.h"
+#include "ui/UpdatePanel.h"
+#include "ui/AppearanceDialog.h"
 #include "ui/CleanPage.h"
 #include "ui/HardwarePage.h"
 #include "ui/HistoryPage.h"
@@ -36,6 +38,7 @@ MainWindow::MainWindow(const AppConfig &config, QWidget *parent)
     auto *frame = new QVBoxLayout(this);
     frame->setContentsMargins(0, 0, 0, 0);
     QSettings prefs(config.appDataDir + "/settings.ini", QSettings::IniFormat);
+    Theme::load(prefs.fileName());
     changeLanguage(prefs.value("language") == "en");
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
     setMinimumSize(1120, 720);
@@ -45,6 +48,7 @@ MainWindow::MainWindow(const AppConfig &config, QWidget *parent)
     m_history = new CleanHistory(m_config.historyFile);
     buildUi();
 
+    QTimer::singleShot(1800,this,[this] { m_aboutPage->findChild<UpdatePanel *>()->startup(); });
     // 初始页面：--open-page 指定（默认垃圾清理）
     navigateTo(m_config.initialPage, true);
 
@@ -79,7 +83,7 @@ void MainWindow::changeLanguage(bool english)
 
 void MainWindow::switchLanguage()
 {
-    if (m_cleanPage->isBusy() || m_registryPage->isBusy() || m_large->busy()
+    if (m_aboutPage->findChild<UpdatePanel *>()->busy() || m_cleanPage->isBusy() || m_registryPage->isBusy() || m_large->busy()
         || m_uninstall->busy() || m_hardwarePage->isDetecting()) {
         MessageDialog::info(this, QCoreApplication::translate("CloudClean", "任务进行中"), QCoreApplication::translate("CloudClean", "请在当前任务结束后切换语言"));
         return;
@@ -115,12 +119,16 @@ void MainWindow::buildUi()
     body->addWidget(m_sidebar);
 
     m_pages = new QStackedWidget(this);
-    m_pages->setStyleSheet(QStringLiteral("QStackedWidget { background: #FFFFFF; border: none; }"));
+    Theme::set(m_pages,QStringLiteral("QStackedWidget { background: #FFFFFF; border: none; }"));
     m_cleanPage = new CleanPage(m_config, m_pages);
     m_registryPage = new RegistryPage(m_config, m_pages);
     m_hardwarePage = new HardwarePage(m_pages);
     m_historyPage = new HistoryPage(m_history, m_pages);
     m_aboutPage = new AboutPage(m_pages);
+    m_aboutPage->findChild<UpdatePanel *>()->configure(m_config.appDataDir+"/settings.ini",m_config.sandbox,[this] {
+        return m_cleanPage->isBusy() || m_registryPage->isBusy() || m_large->busy()
+            || m_uninstall->busy() || m_hardwarePage->isDetecting();
+    });
     m_pages->addWidget(m_cleanPage);     // PageClean
     m_pages->addWidget(m_registryPage);  // PageRegistry
     m_pages->addWidget(m_hardwarePage);  // PageHardware
@@ -131,6 +139,10 @@ void MainWindow::buildUi()
     m_pages->addWidget(m_large);
     m_pages->addWidget(m_uninstall);
     body->addWidget(m_pages, 1);
+    connect(m_sidebar,&Sidebar::appearanceRequested,this,[this] {
+        AppearanceDialog dialog(m_config.appDataDir+"/settings.ini",this);
+        dialog.exec();
+    });
     connect(m_sidebar, &Sidebar::languageRequested, this, &MainWindow::switchLanguage, Qt::QueuedConnection);
     root->addLayout(body, 1);
 
@@ -305,7 +317,7 @@ void MainWindow::paintEvent(QPaintEvent *event)
     QWidget::paintEvent(event);
     // 无边框窗口没有系统边框，这里补一圈极浅的描边让窗口边界更清晰。
     QPainter painter(this);
-    painter.setPen(QColor(0xD8, 0xD8, 0xDC));
+    painter.setPen(Theme::color("#D8D8DC"));
     painter.setBrush(Qt::NoBrush);
     painter.drawRect(rect().adjusted(0, 0, -1, -1));
 }

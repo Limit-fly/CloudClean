@@ -30,6 +30,7 @@ public:
 
 signals:
     void languageRequested();
+    void appearanceRequested();
     void pageRequested(int page);
 
 protected:

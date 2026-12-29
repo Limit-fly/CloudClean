@@ -1,4 +1,4 @@
-# 云净清理 CloudClean（v1.3.0 · Windows）
+# 云净清理 CloudClean（v1.4.0 · Windows）
 
 Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理和硬件检测工具，使用 **C++17 + Qt 6.12.0（MinGW 64 位）** 开发。
 
@@ -9,10 +9,24 @@ Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理
 
 项目源代码按 [GNU GPL 3.0](LICENSE)（SPDX: GPL-3.0-only）发布。请从 [GitHub Releases](https://github.com/Limit-fly/CloudClean/releases) 获取发布包。仓库不包含本机扫描结果、私有测试数据和生成的二进制文件。
 
-## 本次更新
+## v1.4.0 在线更新与外观
+
+- 默认在启动后检查 GitHub 正式版。可在 **关于软件** 关闭启动检查或手动检查。发现新版本时可以选择稍后再说，只有确认“更新并重启”后才开始下载。
+- 校验并解压到安装目录下的临时文件夹，退出旧进程后逐项备份、替换并重启。遇到文件占用或新版启动失败时尝试恢复旧版。详见[更新流程和回滚限制](docs/windows-integration.md#在线更新)。
+- **从 v1.3.0 或更早版本升级**需要先完整解压一次 v1.4.0 到可写的新目录，保留 CloudClean.Update.exe 及所有依赖。建议使用独立目录，避免放在需要提权的位置。
+- 在左侧 **外观设置** 预览四套主题，切换深浅模式，调整强调色、顶栏颜色及圆角。点击“应用主题”保存，取消会恢复原设置。为保证文字可读性，程序会调整过亮的按钮或顶栏颜色。
+
+| 云净伙伴 · 浅色 | 云朵红 · 浅色 |
+| --- | --- |
+| ![云净伙伴](docs/themes/theme-0.png) | ![云朵红](docs/themes/theme-1.png) |
+| **薄荷工作台 · 浅色** | **星夜紫 · 深色** |
+| ![薄荷工作台](docs/themes/theme-2.png) | ![星夜紫](docs/themes/theme-3.png) |
+
+[外观设置预览](docs/themes/appearance.png) · 截图使用测试数据，每套主题都支持深浅两种模式。
+
+## 主要功能
 
 - **卸载残留**。按目标路径检查桌面和开始菜单的快捷方式、程序兼容性标记。快捷方式单独勾选，仅删除链接本身。识别带版本和架构标记的产品，同时保护隐藏组件共用的目录。预览后重新检查安装记录及路径归属。
-- **关于软件 → 检查更新**。手动查询本仓库最新正式版。发现新版后可选择保存完整 ZIP 包。程序校验 GitHub 附件地址、大小和 SHA-256，通过后再提交到所选路径。关闭旧版，解压到新目录，运行新的 CloudClean.exe。可保留旧目录回退。不会后台安装或上传扫描数据。
 - **应用图标**。程序文件、任务栏、窗口与关于页使用同一套带 C 徽章的电脑图标。
 
 - **大文件查找 → 磁盘占用与树状图**。默认扫描系统盘，也可以选择本地目录。点击彩色矩形或目录树可下钻，大小与占比按全部已扫描文件的逻辑大小计算，包含小于筛选阈值的文件。硬链接可能重复计入。扫描支持中途停止，停止后保留部分结果。
@@ -35,7 +49,7 @@ Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理
 
 ### 1. 直接运行（推荐）
 
-可直接运行 `dist/CloudClean/` 内的程序，或完整解压 `dist/CloudClean-1.3.0-win64.zip` 后运行。请保留同目录下的 Qt 运行库与平台插件。
+可直接运行 `dist/CloudClean/` 内的程序，或完整解压 `dist/CloudClean-1.4.0-win64.zip` 后运行。请保留同目录下的 Qt 运行库与平台插件。
 
 ```text
 双击  scripts\run.bat        （等价于运行 dist\CloudClean\CloudClean.exe）
@@ -56,12 +70,13 @@ scripts\run.bat --sandbox-root "demo_sandbox" --auto-expand
 
 ### 3. 从源码构建
 
-要求：本机 Qt 6.12.0（`D:/software/Qt_online/6.12.0/mingw_64`）与配套 MinGW 13.1（`D:/software/Qt_online/Tools/mingw1310_64`）。
+更新助手使用 Windows .NET Framework 4.8 的 C# 编译器构建。主程序使用 Qt 6.12.0（`D:/software/Qt_online/6.12.0/mingw_64`）与配套 MinGW 13.1（`D:/software/Qt_online/Tools/mingw1310_64`）。
 
 ```powershell
 $env:Path = "D:\software\Qt_online\6.12.0\mingw_64\bin;D:\software\Qt_online\Tools\mingw1310_64\bin;" + $env:Path
 qmake CloudClean.pro
 mingw32-make -j4 release
+.\scripts\build-updater.ps1
 .\bin\core_tests.exe --report docs/test_report_core.md
 .\bin\gui_tests.exe --report docs/test_report_gui.md
 ```
@@ -246,7 +261,7 @@ CloudClean/
 - 支持 360 / QQ / 微信等应用缓存的独立规则与自定义扫描目录；
 - 清理前创建还原点；
 - 硬件页补充芯片组 / 内存实时时序 / 温度（需管理员驱动）与可导出的硬件报告（TXT / HTML）；
-- 设置页：白名单、忽略列表、开机自启、主题 / 字号。
+- 设置页：白名单、忽略列表、开机自启、字号。
 
 ---
 

@@ -1,3 +1,4 @@
+#include "app/Theme.h"
 #include "ui/widgets/UsageBar.h"
 
 #include <QPainter>
@@ -57,7 +58,7 @@ void UsageBar::paintEvent(QPaintEvent *event)
     const qreal y = (height() - h) / 2.0;
 
     // 轨道
-    painter.setBrush(m_trackColor);
+    painter.setBrush(m_trackColor.alpha()==255 ? Theme::ink(m_trackColor) : m_trackColor);
     painter.drawRoundedRect(QRectF(0, y, w, h), h / 2.0, h / 2.0);
 
     // 进度填充（非零时至少保留一个圆点宽度，避免极窄的圆角矩形看起来断裂）
@@ -66,7 +67,7 @@ void UsageBar::paintEvent(QPaintEvent *event)
         QPainterPath clip;
         clip.addRoundedRect(QRectF(0, y, w, h), h / 2.0, h / 2.0);
         painter.setClipPath(clip);
-        painter.setBrush(m_barColor);
+        painter.setBrush(m_barColor == Qt::white ? m_barColor : Theme::ink(m_barColor));
         painter.drawRoundedRect(QRectF(0, y, fillWidth, h), h / 2.0, h / 2.0);
     }
 }

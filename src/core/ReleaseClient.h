@@ -13,12 +13,12 @@ struct ReleaseAsset {
     qint64 size = 0;
 };
 
-// 不收集本机数据。只在用户主动点击后连接本项目的 GitHub Releases。
+// 不收集本机数据。启动时可选检查更新，只有用户确认才下载本项目的正式包。
 class ReleaseClient : public QObject {
     Q_OBJECT
 public:
     using QObject::QObject;
-    static QString version() { return QStringLiteral("1.3.0"); }
+    static QString version() { return QStringLiteral("1.4.0"); }
     enum State { Invalid, Current, Available };
     static State parse(const QByteArray &json, const QString &current, ReleaseAsset &asset);
     void check(const QString &current = version());

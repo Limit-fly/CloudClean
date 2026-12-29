@@ -49,13 +49,19 @@ Sidebar::Sidebar(QWidget *parent)
     language->setProperty("actionId", "language");
     language->setCursor(Qt::PointingHandCursor);
     connect(language, &QPushButton::clicked, this, &Sidebar::languageRequested);
+    auto *appearance = new QPushButton(QCoreApplication::translate("CloudClean","外观设置"),this);
+    appearance->setObjectName("themeToggle");
+    appearance->setCursor(Qt::PointingHandCursor);
+    connect(appearance,&QPushButton::clicked,this,&Sidebar::appearanceRequested);
+    layout->addSpacing(4);
+    layout->addWidget(appearance);
     layout->addWidget(language);
     layout->addStretch(1);
 
     // ---------------- 底部 C 盘容量卡片 ----------------
     auto *diskCard = new QFrame(this);
     diskCard->setObjectName(QStringLiteral("diskCard"));
-    diskCard->setStyleSheet(QStringLiteral(
+    Theme::set(diskCard,QStringLiteral(
         "QFrame#diskCard { background: #FFFFFF; border: 1px solid #ECECEF; border-radius: 12px; }"
         "QLabel { background: transparent; border: none; }"));
     auto *cardLayout = new QVBoxLayout(diskCard);
@@ -65,11 +71,11 @@ Sidebar::Sidebar(QWidget *parent)
     auto *titleRow = new QHBoxLayout();
     titleRow->setSpacing(6);
     auto *diskIcon = new QLabel(diskCard);
-    diskIcon->setPixmap(IconProvider::pixmap(QStringLiteral("disk"), 16, Theme::color(Theme::kPrimary)));
+    Theme::labelIcon(diskIcon, QStringLiteral("disk"), 16, Theme::kPrimary);
     auto *diskTitle = new QLabel(QCoreApplication::translate("CloudClean", "C 盘空间"), diskCard);
-    diskTitle->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 12px; font-weight: 700;"));
+    Theme::set(diskTitle,QStringLiteral("color: #1F1F1F; font-size: 12px; font-weight: 700;"));
     m_diskPercentLabel = new QLabel(QStringLiteral("--%"), diskCard);
-    m_diskPercentLabel->setStyleSheet(QStringLiteral("color: #EC4141; font-size: 12px; font-weight: 700;"));
+    Theme::set(m_diskPercentLabel,QStringLiteral("color: #EC4141; font-size: 12px; font-weight: 700;"));
     titleRow->addWidget(diskIcon);
     titleRow->addWidget(diskTitle);
     titleRow->addStretch();
@@ -77,7 +83,7 @@ Sidebar::Sidebar(QWidget *parent)
     cardLayout->addLayout(titleRow);
 
     m_diskFreeLabel = new QLabel(QCoreApplication::translate("CloudClean", "剩余 -- GB"), diskCard);
-    m_diskFreeLabel->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 17px; font-weight: 700;"));
+    Theme::set(m_diskFreeLabel,QStringLiteral("color: #1F1F1F; font-size: 17px; font-weight: 700;"));
     cardLayout->addWidget(m_diskFreeLabel);
 
     m_diskBar = new UsageBar(diskCard);
@@ -85,21 +91,21 @@ Sidebar::Sidebar(QWidget *parent)
     cardLayout->addWidget(m_diskBar);
 
     m_diskDetailLabel = new QLabel(QCoreApplication::translate("CloudClean", "正在读取磁盘信息…"), diskCard);
-    m_diskDetailLabel->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 11px;"));
+    Theme::set(m_diskDetailLabel,QStringLiteral("color: #8A8A8E; font-size: 11px;"));
     cardLayout->addWidget(m_diskDetailLabel);
 
     layout->addWidget(diskCard);
     layout->addSpacing(6);
     auto *versionLabel = new QLabel(QCoreApplication::translate("CloudClean", "云净清理 v%1 · Qt 6").arg(ReleaseClient::version()), this);
     versionLabel->setAlignment(Qt::AlignCenter);
-    versionLabel->setStyleSheet(QStringLiteral("color: #B4B4B8; font-size: 10px; background: transparent;"));
+    Theme::set(versionLabel,QStringLiteral("color: #B4B4B8; font-size: 10px; background: transparent;"));
     layout->addWidget(versionLabel);
 }
 
 void Sidebar::addSectionLabel(const QString &text)
 {
     auto *label = new QLabel(text, this);
-    label->setStyleSheet(QStringLiteral("color: #A4A4A8; font-size: 11px; font-weight: 600; padding-left: 10px; background: transparent;"));
+    Theme::set(label,QStringLiteral("color: #A4A4A8; font-size: 11px; font-weight: 600; padding-left: 10px; background: transparent;"));
     if (auto *box = qobject_cast<QVBoxLayout *>(layout())) {
         if (box->count() > 0) {
             box->addSpacing(6);
@@ -116,6 +122,7 @@ QPushButton *Sidebar::addNavItem(const QString &text, const QString &iconName, i
     button->setCheckable(true);
     button->setCursor(Qt::PointingHandCursor);
     button->setFocusPolicy(Qt::NoFocus);
+    button->setProperty("navIcon",iconName);
     button->setIcon(IconProvider::dualIcon(iconName, 18, Theme::color("#5A5A5F"), Theme::color(Theme::kPrimary)));
     button->setIconSize(QSize(18, 18));
     button->setText(QStringLiteral("  ") + text);
@@ -145,7 +152,7 @@ void Sidebar::setDiskUsage(const DiskUsage &usage)
     m_diskDetailLabel->setText(QCoreApplication::translate("CloudClean", "已用 %1 / 共 %2").arg(Format::bytes(usage.usedBytes), Format::bytes(usage.totalBytes)));
     m_diskBar->setValue(usage.usedPercent);
     // 使用率超过 90% 时数字加粗提示，但保持品牌红不变。
-    m_diskPercentLabel->setStyleSheet(QStringLiteral("color: #EC4141; font-size: 12px; font-weight: 700;"));
+    Theme::set(m_diskPercentLabel,QStringLiteral("color: #EC4141; font-size: 12px; font-weight: 700;"));
 }
 
 QString Sidebar::pageTitle(int page)
@@ -167,6 +174,6 @@ void Sidebar::paintEvent(QPaintEvent *event)
     Q_UNUSED(event)
     QPainter painter(this);
     painter.fillRect(rect(), Theme::color(Theme::kSidebar));
-    painter.setPen(QColor(0xEC, 0xEC, 0xEE));
+    painter.setPen(Theme::color("#ECECEE"));
     painter.drawLine(width() - 1, 0, width() - 1, height());
 }

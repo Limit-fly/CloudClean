@@ -25,8 +25,8 @@ QLabel *makeIconTile(const QString &iconName, int tileSize, int iconSize, QWidge
     auto *tile = new QLabel(parent);
     tile->setFixedSize(tileSize, tileSize);
     tile->setAlignment(Qt::AlignCenter);
-    tile->setPixmap(IconProvider::pixmap(iconName, iconSize, Theme::color(Theme::kPrimary)));
-    tile->setStyleSheet(QStringLiteral("background: #FFF1F1; border-radius: %1px;").arg(tileSize / 4));
+    Theme::labelIcon(tile, iconName, iconSize, Theme::kPrimary);
+    Theme::set(tile,QStringLiteral("background: #FFF1F1; border-radius: %1px;").arg(tileSize / 4));
     return tile;
 }
 
@@ -38,7 +38,7 @@ QLabel *makeValueLabel(const QString &text, QWidget *parent)
     label->setTextInteractionFlags(Qt::TextSelectableByMouse);
     // 水平策略设为 Ignored：长路径 / 硬件 ID 不会把布局撑宽，而是在列宽内自动换行。
     label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    label->setStyleSheet(QStringLiteral("color: #26262A; font-size: 13px; background: transparent;"));
+    Theme::set(label,QStringLiteral("color: #26262A; font-size: 13px; background: transparent;"));
     return label;
 }
 
@@ -50,7 +50,7 @@ QLabel *makeKeyLabel(const QString &text, int width, QWidget *parent)
     label->setWordWrap(true);
     label->setTextFormat(Qt::PlainText);
     label->setAlignment(Qt::AlignRight | Qt::AlignTop);
-    label->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 13px; padding-top: 1px; background: transparent;"));
+    Theme::set(label,QStringLiteral("color: #8A8A8E; font-size: 13px; padding-top: 1px; background: transparent;"));
     return label;
 }
 
@@ -63,11 +63,11 @@ QWidget *makeHeading(const QString &text, QWidget *parent, int leftMargin = 0)
     row->setSpacing(8);
     auto *bar = new QFrame(heading);
     bar->setFixedSize(3, 14);
-    bar->setStyleSheet(QStringLiteral("background: #EC4141; border-radius: 1.5px;"));
+    Theme::set(bar,QStringLiteral("background: #EC4141; border-radius: 1.5px;"));
     auto *title = new QLabel(text, heading);
     title->setWordWrap(true);
     title->setTextFormat(Qt::PlainText);
-    title->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 14px; font-weight: 700; background: transparent;"));
+    Theme::set(title,QStringLiteral("color: #1F1F1F; font-size: 14px; font-weight: 700; background: transparent;"));
     row->addWidget(bar, 0, Qt::AlignTop);
     row->addWidget(title, 1);
     return heading;
@@ -88,12 +88,12 @@ QWidget *makeSubHeading(const QString &text, QWidget *parent)
     dotLayout->setContentsMargins(0, 0, 0, 0);
     auto *dot = new QFrame(dotBox);
     dot->setFixedSize(7, 7);
-    dot->setStyleSheet(QStringLiteral("background: #EC4141; border-radius: 3.5px;"));
+    Theme::set(dot,QStringLiteral("background: #EC4141; border-radius: 3.5px;"));
     dotLayout->addWidget(dot, 0, Qt::AlignCenter);
     auto *title = new QLabel(text, heading);
     title->setWordWrap(true);
     title->setTextFormat(Qt::PlainText);
-    title->setStyleSheet(QStringLiteral("color: #2A2A2E; font-size: 13px; font-weight: 700; background: transparent;"));
+    Theme::set(title,QStringLiteral("color: #2A2A2E; font-size: 13px; font-weight: 700; background: transparent;"));
     row->addWidget(dotBox, 0, Qt::AlignTop);
     row->addWidget(title, 1);
     return heading;
@@ -122,8 +122,8 @@ HardwareDetailWidget::HardwareDetailWidget(QWidget *parent)
     connect(m_copyResetTimer, &QTimer::timeout, this, [this]() {
         if (m_copyButton) {
             m_copyButton->setText(QCoreApplication::translate("CloudClean", " 复制本页"));
-            m_copyButton->setIcon(IconProvider::icon(QStringLiteral("copy"), 14, QColor(0x7A, 0x7A, 0x7E)));
-            m_copyButton->setStyleSheet(QString());
+            m_copyButton->setIcon(Theme::icon(QStringLiteral("copy"), 14, "#7A7A7E"));
+            Theme::set(m_copyButton,QString());
         }
     });
 }
@@ -134,7 +134,7 @@ void HardwareDetailWidget::setDetail(const HardwareDetail &detail)
 
     // 重建滚动内容；QScrollArea::setWidget 会接管旧内容的所有权并在之后销毁。
     auto *content = new QWidget();
-    content->setStyleSheet(QStringLiteral("background: transparent;"));
+    Theme::set(content,QStringLiteral("background: transparent;"));
     auto *layout = new QVBoxLayout(content);
     layout->setContentsMargins(32, 18, 24, 28);
     layout->setSpacing(0);
@@ -167,18 +167,18 @@ QWidget *HardwareDetailWidget::buildHeader(const HardwareDetail &detail)
     auto *title = new QLabel(detail.title, header);
     title->setWordWrap(true);
     title->setTextFormat(Qt::PlainText);
-    title->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 21px; font-weight: 700; background: transparent;"));
+    Theme::set(title,QStringLiteral("color: #1F1F1F; font-size: 21px; font-weight: 700; background: transparent;"));
     auto *subtitle = new QLabel(detail.subtitle, header);
     subtitle->setWordWrap(true);
     subtitle->setTextFormat(Qt::PlainText);
-    subtitle->setStyleSheet(QStringLiteral("color: #7A7A7E; font-size: 13px; background: transparent;"));
+    Theme::set(subtitle,QStringLiteral("color: #7A7A7E; font-size: 13px; background: transparent;"));
     textBox->addWidget(title);
     textBox->addWidget(subtitle);
     row->addLayout(textBox, 1);
 
     m_copyButton = new QPushButton(QCoreApplication::translate("CloudClean", " 复制本页"), header);
     m_copyButton->setObjectName(QStringLiteral("mutedLink"));
-    m_copyButton->setIcon(IconProvider::icon(QStringLiteral("copy"), 14, QColor(0x7A, 0x7A, 0x7E)));
+    m_copyButton->setIcon(Theme::icon(QStringLiteral("copy"), 14, "#7A7A7E"));
     m_copyButton->setIconSize(QSize(14, 14));
     m_copyButton->setCursor(Qt::PointingHandCursor);
     m_copyButton->setFocusPolicy(Qt::NoFocus);
@@ -230,7 +230,7 @@ QWidget *HardwareDetailWidget::buildKvCard(const QVector<QPair<QString, QString>
 {
     auto *card = new QFrame(parent);
     card->setObjectName(QStringLiteral("kvCard"));
-    card->setStyleSheet(QStringLiteral(
+    Theme::set(card,QStringLiteral(
         "QFrame#kvCard { background: #FFFFFF; border: 1px solid #F0F0F2; border-radius: 12px; }"));
     auto *cardLayout = new QVBoxLayout(card);
     cardLayout->setContentsMargins(18, 2, 22, 2);
@@ -256,7 +256,7 @@ QWidget *HardwareDetailWidget::buildKvCard(const QVector<QPair<QString, QString>
     while (i < rows.size()) {
         auto *rowFrame = new QFrame(card);
         rowFrame->setObjectName(QStringLiteral("kvRow"));
-        rowFrame->setStyleSheet(QStringLiteral(
+        Theme::set(rowFrame,QStringLiteral(
             "QFrame#kvRow { background: transparent; border: none; border-bottom: 1px solid #F3F3F4; }"
             "QLabel { border: none; }"));
         auto *rowLayout = new QHBoxLayout(rowFrame);
@@ -322,7 +322,7 @@ QWidget *HardwareDetailWidget::buildInfoCard(const InfoCard &card, QWidget *pare
 {
     auto *frame = new QFrame(parent);
     frame->setObjectName(QStringLiteral("infoCard"));
-    frame->setStyleSheet(QStringLiteral(
+    Theme::set(frame,QStringLiteral(
         "QFrame#infoCard { background: #FFFFFF; border: 1px solid #F0F0F2; border-radius: 12px; }"
         "QLabel { border: none; background: transparent; }"));
     auto *layout = new QVBoxLayout(frame);
@@ -342,13 +342,13 @@ QWidget *HardwareDetailWidget::buildInfoCard(const InfoCard &card, QWidget *pare
     auto *title = new QLabel(card.title, frame);
     title->setWordWrap(true);
     title->setTextFormat(Qt::PlainText);
-    title->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 14px; font-weight: 700;"));
+    Theme::set(title,QStringLiteral("color: #1F1F1F; font-size: 14px; font-weight: 700;"));
     titleBox->addWidget(title);
     if (!card.subtitle.isEmpty()) {
         auto *subtitle = new QLabel(card.subtitle, frame);
         subtitle->setWordWrap(true);
         subtitle->setTextFormat(Qt::PlainText);
-        subtitle->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 12px;"));
+        Theme::set(subtitle,QStringLiteral("color: #8A8A8E; font-size: 12px;"));
         titleBox->addWidget(subtitle);
     }
     header->addLayout(titleBox, 1);
@@ -359,20 +359,20 @@ QWidget *HardwareDetailWidget::buildInfoCard(const InfoCard &card, QWidget *pare
     for (const auto &pair : card.rows) {
         auto *rowFrame = new QFrame(frame);
         rowFrame->setObjectName(QStringLiteral("infoCardRow"));
-        rowFrame->setStyleSheet(QStringLiteral(
+        Theme::set(rowFrame,QStringLiteral(
             "QFrame#infoCardRow { background: transparent; border: none; border-bottom: 1px solid #F3F3F4; }"));
         auto *rowLayout = new QVBoxLayout(rowFrame);
         rowLayout->setContentsMargins(0, 7, 0, 7);
         rowLayout->setSpacing(2);
 
         auto *key = new QLabel(pair.first, rowFrame);
-        key->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 12px;"));
+        Theme::set(key,QStringLiteral("color: #8A8A8E; font-size: 12px;"));
         auto *value = new QLabel(pair.second, rowFrame);
         value->setWordWrap(true);
         value->setTextFormat(Qt::PlainText);
         value->setTextInteractionFlags(Qt::TextSelectableByMouse);
         value->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        value->setStyleSheet(QStringLiteral("color: #26262A; font-size: 13px;"));
+        Theme::set(value,QStringLiteral("color: #26262A; font-size: 13px;"));
         rowLayout->addWidget(key);
         rowLayout->addWidget(value);
         layout->addWidget(rowFrame);
@@ -386,8 +386,8 @@ void HardwareDetailWidget::copyToClipboard()
     QGuiApplication::clipboard()->setText(m_plainText);
     if (m_copyButton) {
         m_copyButton->setText(QCoreApplication::translate("CloudClean", " 已复制到剪贴板"));
-        m_copyButton->setIcon(IconProvider::icon(QStringLiteral("check"), 14, Theme::color(Theme::kPrimary)));
-        m_copyButton->setStyleSheet(QStringLiteral("color: #EC4141;"));
+        m_copyButton->setIcon(Theme::icon(QStringLiteral("check"), 14, Theme::kPrimary));
+        Theme::set(m_copyButton,QStringLiteral("color: #EC4141;"));
     }
     m_copyResetTimer->start();
 }

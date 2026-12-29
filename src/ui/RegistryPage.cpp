@@ -93,10 +93,10 @@ void RegistryPage::buildUi()
     auto *titleBox = new QVBoxLayout();
     titleBox->setSpacing(4);
     auto *title = new QLabel(QCoreApplication::translate("CloudClean", "注册表清理"), this);
-    title->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 26px; font-weight: 700; background: transparent;"));
+    Theme::set(title,QStringLiteral("color: #1F1F1F; font-size: 26px; font-weight: 700; background: transparent;"));
     auto *subtitle = new QLabel(QCoreApplication::translate("CloudClean", "检测无效的卸载项、失效启动项与丢失的共享 DLL 注册，删除前自动导出 .reg 备份"), this);
     subtitle->setWordWrap(true);
-    subtitle->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
+    Theme::set(subtitle,QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
     titleBox->addWidget(title);
     titleBox->addWidget(subtitle);
     header->addLayout(titleBox);
@@ -104,7 +104,7 @@ void RegistryPage::buildUi()
 
     m_rescanButton = new QPushButton(QCoreApplication::translate("CloudClean", "  重新扫描"), this);
     m_rescanButton->setObjectName(QStringLiteral("pillGhost"));
-    m_rescanButton->setIcon(IconProvider::icon(QStringLiteral("refresh"), 15, QColor(0x55, 0x55, 0x5A)));
+    m_rescanButton->setIcon(Theme::icon(QStringLiteral("refresh"), 15, "#55555A"));
     m_rescanButton->setIconSize(QSize(15, 15));
     m_rescanButton->setCursor(Qt::PointingHandCursor);
     connect(m_rescanButton, &QPushButton::clicked, this, &RegistryPage::startScan);
@@ -149,7 +149,7 @@ void RegistryPage::buildUi()
     auto *summaryCard = new QFrame(this);
     summaryCard->setObjectName(QStringLiteral("summaryCard"));
     summaryCard->setFixedHeight(86);
-    summaryCard->setStyleSheet(QStringLiteral(
+    Theme::set(summaryCard,QStringLiteral(
         "QFrame#summaryCard { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #FFF3F3, stop:0.55 #FFF8F8, stop:1 #FFFFFF);"
         " border: 1px solid #FFE0E0; border-radius: 14px; }"
         "QLabel { background: transparent; border: none; }"));
@@ -160,9 +160,9 @@ void RegistryPage::buildUi()
     auto *summaryLeft = new QVBoxLayout();
     summaryLeft->setSpacing(0);
     m_selectedLabel = new QLabel(QStringLiteral("—"), summaryCard);
-    m_selectedLabel->setStyleSheet(QStringLiteral("color: #EC4141; font-size: 28px; font-weight: 700;"));
+    Theme::set(m_selectedLabel,QStringLiteral("color: #EC4141; font-size: 28px; font-weight: 700;"));
     m_captionLabel = new QLabel(QCoreApplication::translate("CloudClean", "尚未扫描注册表"), summaryCard);
-    m_captionLabel->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 12px;"));
+    Theme::set(m_captionLabel,QStringLiteral("color: #8A8A8E; font-size: 12px;"));
     m_captionLabel->setToolTip(QCoreApplication::translate("CloudClean", "清理前会自动将涉及的注册表键导出为 .reg 文件，保存在：%1").arg(m_config.backupRoot));
     summaryLeft->addWidget(m_selectedLabel);
     summaryLeft->addWidget(m_captionLabel);
@@ -186,14 +186,14 @@ void RegistryPage::buildUi()
     // ---------------- 卡片堆叠 ----------------
     auto *treeCard = new QFrame(this);
     treeCard->setObjectName(QStringLiteral("treeCard"));
-    treeCard->setStyleSheet(QStringLiteral(
+    Theme::set(treeCard,QStringLiteral(
         "QFrame#treeCard { background: #FFFFFF; border: 1px solid #ECECEF; border-radius: 12px; }"));
     auto *cardLayout = new QVBoxLayout(treeCard);
     cardLayout->setContentsMargins(1, 1, 1, 1);
     cardLayout->setSpacing(0);
 
     m_stack = new QStackedWidget(treeCard);
-    m_stack->setStyleSheet(QStringLiteral("QStackedWidget { background: transparent; border: none; }"));
+    Theme::set(m_stack,QStringLiteral("QStackedWidget { background: transparent; border: none; }"));
     m_stack->addWidget(buildScanView());
     m_stack->addWidget(buildTreeView());
     m_stack->addWidget(buildEmptyView());
@@ -205,9 +205,9 @@ void RegistryPage::buildUi()
     auto *footer = new QHBoxLayout();
     footer->setSpacing(6);
     auto *shieldIcon = new QLabel(this);
-    shieldIcon->setPixmap(IconProvider::pixmap(QStringLiteral("shield"), 14, QColor(0x9A, 0x9A, 0x9E)));
+    Theme::labelIcon(shieldIcon, QStringLiteral("shield"), 14, "#9A9A9E");
     auto *hint = new QLabel(QCoreApplication::translate("CloudClean", "仅检测“指向的文件已不存在”的冗余记录；MSI 安装项、安装目录仍有效的卸载项与相对命令不会被判定为无效。"), this);
-    hint->setStyleSheet(QStringLiteral("color: #9A9A9E; font-size: 12px; background: transparent;"));
+    Theme::set(hint,QStringLiteral("color: #9A9A9E; font-size: 12px; background: transparent;"));
     footer->addWidget(shieldIcon);
     footer->addWidget(hint);
     footer->addStretch(1);
@@ -228,12 +228,12 @@ QWidget *RegistryPage::buildScanView()
 
     auto *title = new QLabel(QCoreApplication::translate("CloudClean", "正在扫描无效注册表项…"), view);
     title->setAlignment(Qt::AlignCenter);
-    title->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 16px; font-weight: 700; background: transparent;"));
+    Theme::set(title,QStringLiteral("color: #1F1F1F; font-size: 16px; font-weight: 700; background: transparent;"));
     layout->addWidget(title);
 
     auto *sub = new QLabel(QCoreApplication::translate("CloudClean", "检查卸载项、启动项、共享 DLL、App Paths 与 MuiCache 是否指向已不存在的文件"), view);
     sub->setAlignment(Qt::AlignCenter);
-    sub->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
+    Theme::set(sub,QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
     layout->addWidget(sub);
 
     layout->addStretch(1);
@@ -296,18 +296,18 @@ QWidget *RegistryPage::buildEmptyView()
     auto *iconLabel = new QLabel(view);
     iconLabel->setFixedSize(76, 76);
     iconLabel->setAlignment(Qt::AlignCenter);
-    iconLabel->setPixmap(IconProvider::pixmap(QStringLiteral("shield"), 34, Theme::color(Theme::kPrimary)));
-    iconLabel->setStyleSheet(QStringLiteral("background: #FFF1F1; border-radius: 38px;"));
+    Theme::labelIcon(iconLabel, QStringLiteral("shield"), 34, Theme::kPrimary);
+    Theme::set(iconLabel,QStringLiteral("background: #FFF1F1; border-radius: 38px;"));
     layout->addWidget(iconLabel, 0, Qt::AlignHCenter);
 
     auto *title = new QLabel(QCoreApplication::translate("CloudClean", "没有发现无效的注册表项"), view);
     title->setAlignment(Qt::AlignCenter);
-    title->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 17px; font-weight: 700; background: transparent;"));
+    Theme::set(title,QStringLiteral("color: #1F1F1F; font-size: 17px; font-weight: 700; background: transparent;"));
     layout->addWidget(title);
 
     auto *sub = new QLabel(QCoreApplication::translate("CloudClean", "卸载项、启动项、共享 DLL、App Paths 与 MuiCache 均未发现失效记录"), view);
     sub->setAlignment(Qt::AlignCenter);
-    sub->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
+    Theme::set(sub,QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
     layout->addWidget(sub);
 
     layout->addStretch(1);
@@ -328,12 +328,12 @@ QWidget *RegistryPage::buildCleaningView()
 
     auto *title = new QLabel(QCoreApplication::translate("CloudClean", "正在备份并清理无效注册表项…"), view);
     title->setAlignment(Qt::AlignCenter);
-    title->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 16px; font-weight: 700; background: transparent;"));
+    Theme::set(title,QStringLiteral("color: #1F1F1F; font-size: 16px; font-weight: 700; background: transparent;"));
     layout->addWidget(title);
 
     auto *sub = new QLabel(QCoreApplication::translate("CloudClean", "先导出 .reg 备份，确认备份成功后再删除所选项目"), view);
     sub->setAlignment(Qt::AlignCenter);
-    sub->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
+    Theme::set(sub,QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
     layout->addWidget(sub);
 
     layout->addStretch(1);
@@ -417,7 +417,7 @@ void RegistryPage::rebuildTree()
 
         auto *categoryItem = new QTreeWidgetItem();
         categoryItem->setText(0, meta.name);
-        categoryItem->setIcon(0, IconProvider::icon(iconForCategory(meta.id), 18, Theme::color(Theme::kPrimary)));
+        categoryItem->setIcon(0, Theme::icon(iconForCategory(meta.id), 18, Theme::kPrimary));
         categoryItem->setData(0, CheckDelegate::KindRole, static_cast<int>(CheckDelegate::RegistryCategoryKind));
         categoryItem->setData(0, CheckDelegate::LevelRole, 0);
         categoryItem->setData(0, CheckDelegate::SecondaryRole, meta.description);
@@ -436,7 +436,7 @@ void RegistryPage::rebuildTree()
             const RegistryEntry &entry = m_result.entries.at(entryIndex);
             auto *child = new QTreeWidgetItem();
             child->setText(0, entry.name);
-            child->setIcon(0, IconProvider::icon(QStringLiteral("file"), 18, QColor(0xB0, 0xB0, 0xB6)));
+            child->setIcon(0, Theme::icon(QStringLiteral("file"), 18, "#B0B0B6"));
             child->setData(0, CheckDelegate::CheckRole, entry.checked ? 1 : 0);
             child->setData(0, CheckDelegate::KindRole, static_cast<int>(CheckDelegate::RegistryEntryKind));
             child->setData(0, CheckDelegate::LevelRole, 1);

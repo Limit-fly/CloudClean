@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $qt = (qmake -query QT_INSTALL_PREFIX).Trim()
 $gcc = Split-Path (Split-Path (Get-Command g++.exe).Source)
+& "$PSScriptRoot/build-updater.ps1"
 $exe = Get-Item "$root/bin/CloudClean.exe"
 $version = $exe.VersionInfo.ProductVersion -replace '\.0$',''
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Missing application version' }
@@ -11,7 +12,7 @@ $stage = Join-Path $root ("build/package-" + [guid]::NewGuid().ToString('N'))
 $app = Join-Path $stage CloudClean
 $licenses = Join-Path $app licenses
 New-Item -ItemType Directory $licenses -Force | Out-Null
-Copy-Item -LiteralPath $exe.FullName,"$root/LICENSE","$root/THIRD_PARTY.md" -Destination $app
+Copy-Item -LiteralPath $exe.FullName,"$root/bin/CloudClean.Update.exe","$root/LICENSE","$root/THIRD_PARTY.md" -Destination $app
 # Only deploy the image plugins used by CloudClean. The PDF and extended codecs are unnecessary.
 windeployqt --release --no-translations --no-system-d3d-compiler --no-opengl-sw --exclude-plugins qpdf,qgif,qicns,qjpeg,qtga,qtiff,qwbmp,qwebp "$app/CloudClean.exe"
 if ($LASTEXITCODE -ne 0) { throw 'Qt deployment failed' }

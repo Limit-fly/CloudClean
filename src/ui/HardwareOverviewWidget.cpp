@@ -30,7 +30,7 @@ public:
     {
         setObjectName(QStringLiteral("overviewRow"));
         setCursor(Qt::PointingHandCursor);
-        setStyleSheet(QStringLiteral(
+        Theme::set(this,QStringLiteral(
             "QFrame#overviewRow { background: transparent; border: none; border-bottom: 1px solid #F4F4F5; }"
             "QFrame#overviewRow:hover { background: #FAFAFB; }"
             "QLabel { background: transparent; border: none; }"));
@@ -53,7 +53,7 @@ QLabel *makeHeroIconTile(QWidget *parent)
     tile->setFixedSize(54, 54);
     tile->setAlignment(Qt::AlignCenter);
     tile->setPixmap(IconProvider::pixmap(QStringLiteral("computer"), 28, Qt::white));
-    tile->setStyleSheet(QStringLiteral("background: rgba(255,255,255,0.18); border-radius: 14px;"));
+    Theme::set(tile,QStringLiteral("background: rgba(255,255,255,0.18); border-radius: 14px;"));
     return tile;
 }
 
@@ -74,7 +74,7 @@ HardwareOverviewWidget::HardwareOverviewWidget(QWidget *parent)
     root->addWidget(scroll);
 
     auto *content = new QWidget();
-    content->setStyleSheet(QStringLiteral("background: transparent;"));
+    Theme::set(content,QStringLiteral("background: transparent;"));
     auto *layout = new QVBoxLayout(content);
     layout->setContentsMargins(32, 16, 24, 24);
     layout->setSpacing(0);
@@ -83,7 +83,7 @@ HardwareOverviewWidget::HardwareOverviewWidget(QWidget *parent)
     auto *hero = new QFrame(content);
     hero->setObjectName(QStringLiteral("heroCard"));
     hero->setFixedHeight(190);
-    hero->setStyleSheet(QStringLiteral(
+    Theme::set(hero,QStringLiteral(
         "QFrame#heroCard { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #E0343C, stop:0.52 #EC4141, stop:1 #F46A6E);"
         " border-radius: 16px; }"
         "QLabel { background: transparent; border: none; }"));
@@ -100,15 +100,15 @@ HardwareOverviewWidget::HardwareOverviewWidget(QWidget *parent)
     auto *titleRow = new QHBoxLayout();
     titleRow->setSpacing(10);
     m_titleLabel = new QLabel(QCoreApplication::translate("CloudClean", "正在检测…"), hero);
-    m_titleLabel->setStyleSheet(QStringLiteral("color: #FFFFFF; font-size: 22px; font-weight: 700;"));
+    Theme::set(m_titleLabel,QStringLiteral("color: #FFFFFF; font-size: 22px; font-weight: 700;"));
     m_chipLabel = new QLabel(QCoreApplication::translate("CloudClean", "计算机"), hero);
-    m_chipLabel->setStyleSheet(QStringLiteral(
+    Theme::set(m_chipLabel,QStringLiteral(
         "background: rgba(255,255,255,0.20); color: #FFFFFF; border-radius: 9px; padding: 2px 10px; font-size: 11px;"));
     titleRow->addWidget(m_titleLabel);
     titleRow->addWidget(m_chipLabel, 0, Qt::AlignVCenter);
     titleRow->addStretch(1);
     m_osLabel = new QLabel(QCoreApplication::translate("CloudClean", "正在读取操作系统与硬件配置…"), hero);
-    m_osLabel->setStyleSheet(QStringLiteral("color: rgba(255,255,255,0.88); font-size: 13px;"));
+    Theme::set(m_osLabel,QStringLiteral("color: rgba(255,255,255,0.88); font-size: 13px;"));
     titleBox->addLayout(titleRow);
     titleBox->addWidget(m_osLabel);
     topRow->addLayout(titleBox, 1);
@@ -118,7 +118,7 @@ HardwareOverviewWidget::HardwareOverviewWidget(QWidget *parent)
     m_copyButton->setIconSize(QSize(14, 14));
     m_copyButton->setCursor(Qt::PointingHandCursor);
     m_copyButton->setFocusPolicy(Qt::NoFocus);
-    m_copyButton->setStyleSheet(QStringLiteral(
+    Theme::set(m_copyButton,QStringLiteral(
         "QPushButton { background: rgba(255,255,255,0.16); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.40);"
         " border-radius: 16px; padding: 0 14px; min-height: 32px; max-height: 32px; font-size: 13px; }"
         "QPushButton:hover { background: rgba(255,255,255,0.28); }"));
@@ -132,16 +132,16 @@ HardwareOverviewWidget::HardwareOverviewWidget(QWidget *parent)
     metricsRow->setSpacing(34);
     auto makeMetricBlock = [hero, metricsRow](const QString &caption, QLabel *&valueLabel, QLabel *&subLabel, UsageBar *&bar) {
         auto *block = new QWidget(hero);
-        block->setStyleSheet(QStringLiteral("background: transparent;"));
+        Theme::set(block,QStringLiteral("background: transparent;"));
         auto *box = new QVBoxLayout(block);
         box->setContentsMargins(0, 0, 0, 0);
         box->setSpacing(6);
         auto *head = new QHBoxLayout();
         head->setSpacing(6);
         auto *cap = new QLabel(caption, block);
-        cap->setStyleSheet(QStringLiteral("color: rgba(255,255,255,0.86); font-size: 12px;"));
+        Theme::set(cap,QStringLiteral("color: rgba(255,255,255,0.86); font-size: 12px;"));
         valueLabel = new QLabel(QStringLiteral("—"), block);
-        valueLabel->setStyleSheet(QStringLiteral("color: #FFFFFF; font-size: 22px; font-weight: 700;"));
+        Theme::set(valueLabel,QStringLiteral("color: #FFFFFF; font-size: 22px; font-weight: 700;"));
         head->addWidget(cap);
         head->addStretch(1);
         head->addWidget(valueLabel);
@@ -152,7 +152,7 @@ HardwareOverviewWidget::HardwareOverviewWidget(QWidget *parent)
         bar->setBarColor(Qt::white);
         box->addWidget(bar);
         subLabel = new QLabel(QCoreApplication::translate("CloudClean", "实时采样中…"), block);
-        subLabel->setStyleSheet(QStringLiteral("color: rgba(255,255,255,0.82); font-size: 11px;"));
+        Theme::set(subLabel,QStringLiteral("color: rgba(255,255,255,0.82); font-size: 11px;"));
         box->addWidget(subLabel);
         metricsRow->addWidget(block, 1);
     };
@@ -166,7 +166,7 @@ HardwareOverviewWidget::HardwareOverviewWidget(QWidget *parent)
     // ---------------- 硬件摘要列表卡片 ----------------
     auto *infoCard = new QFrame(content);
     infoCard->setObjectName(QStringLiteral("infoCard"));
-    infoCard->setStyleSheet(QStringLiteral(
+    Theme::set(infoCard,QStringLiteral(
         "QFrame#infoCard { background: #FFFFFF; border: 1px solid #ECECEF; border-radius: 14px; }"));
     auto *infoLayout = new QVBoxLayout(infoCard);
     infoLayout->setContentsMargins(8, 6, 8, 6);
@@ -179,7 +179,7 @@ HardwareOverviewWidget::HardwareOverviewWidget(QWidget *parent)
 
     m_footerLabel = new QLabel(content);
     m_footerLabel->setWordWrap(true);
-    m_footerLabel->setStyleSheet(QStringLiteral("color: #A4A4A8; font-size: 11px; padding: 10px 4px 0 4px; background: transparent;"));
+    Theme::set(m_footerLabel,QStringLiteral("color: #A4A4A8; font-size: 11px; padding: 10px 4px 0 4px; background: transparent;"));
     layout->addWidget(m_footerLabel);
     layout->addStretch(1);
 
@@ -246,20 +246,20 @@ void HardwareOverviewWidget::rebuildRows()
         auto *tile = new QLabel(row);
         tile->setFixedSize(36, 36);
         tile->setAlignment(Qt::AlignCenter);
-        tile->setPixmap(IconProvider::pixmap(data.icon, 19, Theme::color(Theme::kPrimary)));
-        tile->setStyleSheet(QStringLiteral("background: #FFF1F1; border-radius: 10px;"));
+        Theme::labelIcon(tile, data.icon, 19, Theme::kPrimary);
+        Theme::set(tile,QStringLiteral("background: #FFF1F1; border-radius: 10px;"));
         rowLayout->addWidget(tile, 0, Qt::AlignVCenter);
 
         auto *label = new QLabel(data.label, row);
         label->setFixedWidth(78);
-        label->setStyleSheet(QStringLiteral("color: #55555A; font-size: 13px;"));
+        Theme::set(label,QStringLiteral("color: #55555A; font-size: 13px;"));
         rowLayout->addWidget(label, 0, Qt::AlignVCenter);
 
         auto *value = new QLabel(data.value, row);
         value->setWordWrap(true);
         value->setTextFormat(Qt::PlainText);
         value->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        value->setStyleSheet(QStringLiteral("color: #26262A; font-size: 13px;"));
+        Theme::set(value,QStringLiteral("color: #26262A; font-size: 13px;"));
         rowLayout->addWidget(value, 1, Qt::AlignVCenter);
 
         auto *chevron = new QLabel(row);

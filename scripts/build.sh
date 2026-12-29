@@ -19,6 +19,7 @@ qmake CloudClean.pro
 (cd tests && qmake tests.pro)
 (cd tests/gui && qmake gui_tests.pro)
 mingw32-make -j4
+powershell.exe -NoProfile -File scripts/build-updater.ps1
 
 echo
 echo "构建完成："

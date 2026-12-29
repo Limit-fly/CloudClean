@@ -1,3 +1,4 @@
+#include "app/Theme.h"
 #include "ui/widgets/CheckDelegate.h"
 
 #include "app/IconProvider.h"
@@ -33,6 +34,7 @@ CheckDelegate::CheckDelegate(QObject *parent)
 CheckDelegate::RowLayout CheckDelegate::layoutRow(const QStyleOptionViewItem &option, int level, int kind,
                                                   bool hasArrow, bool hasIcon) const
 {
+    Q_UNUSED(kind)
     RowLayout layout;
     // 每层缩进 20px：文件夹行 = 基础 + 1*20 + 箭头(16+4)，文件行 = 基础 + 2*20，两者复选框左边缘对齐。
     int x = option.rect.left() + kBaseLeft + level * kLevelIndent;
@@ -71,7 +73,7 @@ void CheckDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
     // 行悬停底色（网易云列表的浅灰 hover）
     if (hovered) {
         painter->setPen(Qt::NoPen);
-        painter->setBrush(QColor(0xFA, 0xFA, 0xFB));
+        painter->setBrush(Theme::color("#FAFAFB"));
         painter->drawRoundedRect(option.rect.adjusted(4, 2, -4, -2), 8, 8);
     }
 
@@ -84,13 +86,13 @@ void CheckDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
         const bool sizeColumn = index.column() == 1;
         QColor color;
         if (isCategoryKind(kind)) {
-            color = QColor(0x1F, 0x1F, 0x1F); // 分类行：加粗深色
+            color = Theme::color("#1F1F1F"); // 分类行：加粗深色
         } else if (sizeColumn) {
-            color = QColor(0x3A, 0x3A, 0x3E); // 大小列 / 类别列
+            color = Theme::color("#3A3A3E"); // 大小列 / 类别列
         } else if (kind == RegistryEntryKind) {
-            color = QColor(0x6A, 0x6A, 0x70); // 注册表判定依据：中等灰度，保证可读性
+            color = Theme::color("#6A6A70"); // 注册表判定依据：中等灰度，保证可读性
         } else {
-            color = QColor(0x9A, 0x9A, 0x9E); // 清理树的文件数：浅灰
+            color = Theme::color("#9A9A9E"); // 清理树的文件数：浅灰
         }
         painter->setPen(color);
         const bool alignLeft = first.data(AlignLeftRole).toBool();
@@ -121,7 +123,7 @@ void CheckDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
     if (layout.hasArrow) {
         bool expanded = index.data(ExpandedRole).toBool() || (option.state & QStyle::State_Open);
         const QString arrowName = expanded ? QStringLiteral("chevronDown") : QStringLiteral("chevronRight");
-        const QPixmap arrow = IconProvider::pixmap(arrowName, kArrowSize, QColor(0x9A, 0x9A, 0x9E));
+        const QPixmap arrow = IconProvider::pixmap(arrowName, kArrowSize, Theme::color("#9A9A9E"));
         painter->drawPixmap(layout.arrowRect, arrow);
     }
 
@@ -130,9 +132,9 @@ void CheckDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
         const QRectF box = QRectF(layout.checkRect).adjusted(0.5, 0.5, -0.5, -0.5);
         if (checkState == 1 || checkState == 2) {
             painter->setPen(Qt::NoPen);
-            painter->setBrush(QColor(0xEC, 0x41, 0x41));
+            painter->setBrush(Theme::color("#EC4141"));
             painter->drawRoundedRect(box, 4, 4);
-            painter->setPen(QPen(Qt::white, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            painter->setPen(QPen(Theme::current().dark ? QColor("#111827") : QColor(Qt::white), 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
             if (checkState == 1) {
                 QPainterPath tick;
                 tick.moveTo(box.left() + 3.6, box.top() + 8.2);
@@ -145,8 +147,8 @@ void CheckDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
                                   QPointF(box.right() - 4.0, box.center().y()));
             }
         } else {
-            painter->setPen(QPen(QColor(hovered ? 0xEC : 0xC9, hovered ? 0x41 : 0xC9, hovered ? 0x41 : 0xCC), 1.3));
-            painter->setBrush(Qt::white);
+            painter->setPen(QPen(Theme::color(hovered ? "#EC4141" : "#C9C9CC"), 1.3));
+            painter->setBrush(Theme::color(Theme::kBackground));
             painter->drawRoundedRect(box, 4, 4);
         }
     }
@@ -173,7 +175,7 @@ void CheckDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
     int primaryWidth = primaryMetrics.horizontalAdvance(primaryText);
     if (primaryWidth > available) {
         painter->setFont(primaryFont);
-        painter->setPen(QColor(0x1F, 0x1F, 0x1F));
+        painter->setPen(Theme::color("#1F1F1F"));
         painter->drawText(QRect(layout.textX, option.rect.top(), available, option.rect.height()),
                           Qt::AlignVCenter | Qt::AlignLeft,
                           primaryMetrics.elidedText(primaryText, Qt::ElideRight, available));
@@ -181,11 +183,11 @@ void CheckDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
         return;
     }
 
-    QColor primaryColor = QColor(0x1F, 0x1F, 0x1F);
+    QColor primaryColor = Theme::color("#1F1F1F");
     if (kind == FolderKind) {
-        primaryColor = QColor(0x2A, 0x2A, 0x2E);
+        primaryColor = Theme::color("#2A2A2E");
     } else if (kind == FileKind) {
-        primaryColor = QColor(0x4A, 0x4A, 0x4F);
+        primaryColor = Theme::color("#4A4A4F");
     }
     painter->setFont(primaryFont);
     painter->setPen(primaryColor);
@@ -200,7 +202,7 @@ void CheckDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
         const int secondaryAvailable = contentRight - secondaryX;
         if (secondaryAvailable > 28) {
             painter->setFont(secondaryFont);
-            painter->setPen(QColor(0x9E, 0x9E, 0xA3));
+            painter->setPen(Theme::color("#9E9EA3"));
             painter->drawText(QRect(secondaryX, option.rect.top(), secondaryAvailable, option.rect.height()),
                               Qt::AlignVCenter | Qt::AlignLeft,
                               secondaryMetrics.elidedText(secondaryText, Qt::ElideMiddle, secondaryAvailable));

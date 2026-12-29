@@ -51,21 +51,21 @@ void HardwarePage::buildUi()
     auto *titleBox = new QVBoxLayout();
     titleBox->setSpacing(4);
     auto *title = new QLabel(QCoreApplication::translate("CloudClean", "硬件信息"), headerArea);
-    title->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 26px; font-weight: 700; background: transparent;"));
+    Theme::set(title,QStringLiteral("color: #1F1F1F; font-size: 26px; font-weight: 700; background: transparent;"));
     auto *subtitle = new QLabel(QCoreApplication::translate("CloudClean", "自动检测本机硬件配置，查看处理器、内存、显卡、主板、显示器、硬盘与系统详情"), headerArea);
-    subtitle->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
+    Theme::set(subtitle,QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
     titleBox->addWidget(title);
     titleBox->addWidget(subtitle);
     titleRow->addLayout(titleBox);
     titleRow->addStretch(1);
 
     m_statusLabel = new QLabel(QCoreApplication::translate("CloudClean", "尚未检测"), headerArea);
-    m_statusLabel->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 12px; background: transparent;"));
+    Theme::set(m_statusLabel,QStringLiteral("color: #8A8A8E; font-size: 12px; background: transparent;"));
     titleRow->addWidget(m_statusLabel, 0, Qt::AlignVCenter);
 
     m_rescanButton = new QPushButton(QCoreApplication::translate("CloudClean", "  重新检测"), headerArea);
     m_rescanButton->setObjectName(QStringLiteral("pillGhost"));
-    m_rescanButton->setIcon(IconProvider::icon(QStringLiteral("refresh"), 15, QColor(0x55, 0x55, 0x5A)));
+    m_rescanButton->setIcon(Theme::icon(QStringLiteral("refresh"), 15, "#55555A"));
     m_rescanButton->setIconSize(QSize(15, 15));
     m_rescanButton->setCursor(Qt::PointingHandCursor);
     connect(m_rescanButton, &QPushButton::clicked, this, &HardwarePage::startDetection);
@@ -91,11 +91,11 @@ void HardwarePage::buildUi()
 
     // ---------------- 内容堆叠 ----------------
     m_stack = new QStackedWidget(this);
-    m_stack->setStyleSheet(QStringLiteral("QStackedWidget { background: transparent; border: none; }"));
+    Theme::set(m_stack,QStringLiteral("QStackedWidget { background: transparent; border: none; }"));
 
     // 0：加载中占位页
     auto *loadingPage = new QWidget(m_stack);
-    loadingPage->setStyleSheet(QStringLiteral("background: transparent;"));
+    Theme::set(loadingPage,QStringLiteral("background: transparent;"));
     auto *loadingLayout = new QVBoxLayout(loadingPage);
     loadingLayout->setContentsMargins(24, 24, 24, 24);
     loadingLayout->setSpacing(10);
@@ -105,18 +105,18 @@ void HardwarePage::buildUi()
     loadingLayout->addWidget(m_loadingBusy, 0, Qt::AlignHCenter);
     auto *loadingTitle = new QLabel(QCoreApplication::translate("CloudClean", "正在检测硬件信息…"), loadingPage);
     loadingTitle->setAlignment(Qt::AlignCenter);
-    loadingTitle->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 16px; font-weight: 700; background: transparent;"));
+    Theme::set(loadingTitle,QStringLiteral("color: #1F1F1F; font-size: 16px; font-weight: 700; background: transparent;"));
     loadingLayout->addWidget(loadingTitle);
     auto *loadingSub = new QLabel(QCoreApplication::translate("CloudClean", "正在通过 WMI / Win32 / CPUID / EDID 读取硬件配置，通常需要 1~2 秒"), loadingPage);
     loadingSub->setAlignment(Qt::AlignCenter);
-    loadingSub->setStyleSheet(QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
+    Theme::set(loadingSub,QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
     loadingLayout->addWidget(loadingSub);
     loadingLayout->addStretch(1);
     m_stack->addWidget(loadingPage);
 
     // 1：内容页（概览 + 9 个详情模板）
     m_contentStack = new QStackedWidget(m_stack);
-    m_contentStack->setStyleSheet(QStringLiteral("QStackedWidget { background: transparent; border: none; }"));
+    Theme::set(m_contentStack,QStringLiteral("QStackedWidget { background: transparent; border: none; }"));
     m_overview = new HardwareOverviewWidget(m_contentStack);
     connect(m_overview, &HardwareOverviewWidget::jumpRequested, this, [this](int tab) {
         m_tabs->setCurrentIndex(tab);

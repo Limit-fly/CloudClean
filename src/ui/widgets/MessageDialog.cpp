@@ -1,3 +1,4 @@
+#include "app/Theme.h"
 #include "ui/widgets/MessageDialog.h"
 
 #include <QFrame>
@@ -21,7 +22,7 @@ MessageDialog::MessageDialog(QWidget *parent, const QString &title, const QStrin
 
     auto *card = new QFrame(this);
     card->setObjectName(QStringLiteral("dialogCard"));
-    card->setStyleSheet(QStringLiteral(
+    Theme::set(card,QStringLiteral(
         "QFrame#dialogCard { background: #FFFFFF; border-radius: 14px; border: 1px solid #EFEFF1; }"));
     auto *shadow = new QGraphicsDropShadowEffect(card);
     shadow->setBlurRadius(30);
@@ -37,7 +38,7 @@ MessageDialog::MessageDialog(QWidget *parent, const QString &title, const QStrin
     auto *titleLabel = new QLabel(title, card);
     titleLabel->setWordWrap(true);
     titleLabel->setTextFormat(Qt::PlainText);
-    titleLabel->setStyleSheet(QStringLiteral("color: #1F1F1F; font-size: 18px; font-weight: 700; background: transparent;"));
+    Theme::set(titleLabel,QStringLiteral("color: #1F1F1F; font-size: 18px; font-weight: 700; background: transparent;"));
     layout->addWidget(titleLabel);
 
     auto addText = [&](const QString &text, const QString &style) {
@@ -45,7 +46,7 @@ MessageDialog::MessageDialog(QWidget *parent, const QString &title, const QStrin
         label->setWordWrap(true);
         label->setTextFormat(Qt::PlainText);
         label->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        label->setStyleSheet(style + QStringLiteral(" background: transparent;"));
+        Theme::set(label,style + QStringLiteral(" background: transparent;"));
         label->setMaximumWidth(480);
         layout->addWidget(label);
     };

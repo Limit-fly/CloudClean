@@ -10,7 +10,8 @@ export PATH="$QT_BIN:$MINGW_BIN:$PATH"
 cd "$ROOT"
 rm -rf dist/CloudClean
 mkdir -p dist/CloudClean
-cp bin/CloudClean.exe dist/CloudClean/
+powershell.exe -NoProfile -File scripts/build-updater.ps1
+cp bin/CloudClean.exe bin/CloudClean.Update.exe dist/CloudClean/
 windeployqt --release --no-translations --no-system-d3d-compiler --no-opengl-sw dist/CloudClean/CloudClean.exe
 echo
 echo "发布目录已生成：$ROOT/dist/CloudClean"

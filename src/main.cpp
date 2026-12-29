@@ -6,6 +6,8 @@
  */
 #include <QCoreApplication>
 #include "core/ReleaseClient.h"
+#include "core/UpdateJob.h"
+#include <QTimer>
 #include "app/MainWindow.h"
 #include "app/Theme.h"
 #include "core/AppConfig.h"
@@ -47,5 +49,10 @@ int main(int argc, char *argv[])
     const AppConfig config = AppConfig::fromCommandLine(QCoreApplication::arguments());
     MainWindow window(config);
     window.show();
+    if (UpdateJob::afterUpdate()) {
+        QTimer::singleShot(1000,&window,[&window] {
+            if (window.isVisible()) UpdateJob::acknowledge();
+        });
+    }
     return app.exec();
 }

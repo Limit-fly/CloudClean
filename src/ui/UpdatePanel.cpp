@@ -1,70 +1,130 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "ui/UpdatePanel.h"
-#include "core/ReleaseClient.h"
+#include "core/UpdateJob.h"
 #include "ui/widgets/MessageDialog.h"
-#include <QCoreApplication>
+#include <QApplication>
+#include <QCheckBox>
 #include <QDesktopServices>
-#include <QFileDialog>
-#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QProgressDialog>
 #include <QPushButton>
-#include <QStandardPaths>
+#include <QSettings>
+#include <QTimer>
 
 UpdatePanel::UpdatePanel(QWidget *parent) : QFrame(parent)
 {
-    auto *client = new ReleaseClient(this);
+    m_job = new UpdateJob(this);
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(4,2,4,2);
-    auto *status = new QLabel("CloudClean · GPL-3.0 · GitHub Releases", this);
-    status->setWordWrap(true);
+    m_status = new QLabel("CloudClean · GPL-3.0 · GitHub Releases", this);
+    m_status->setWordWrap(true);
     auto *page = new QPushButton(QCoreApplication::translate("CloudClean", "发布页"),this);
-    auto *button = new QPushButton(this);
+    m_check = new QPushButton(QCoreApplication::translate("CloudClean","检查更新"),this);
     page->setObjectName("pillGhost");
-    button->setObjectName("pillPrimary");
-    layout->addWidget(status,1);
+    m_check->setObjectName("pillPrimary");
+    auto *autoCheck = new QCheckBox(QCoreApplication::translate("CloudClean","启动时检查更新"),this);
+    autoCheck->setObjectName("startupUpdates");
+    layout->addWidget(m_status,1);
+    layout->addWidget(autoCheck);
     layout->addWidget(page);
-    layout->addWidget(button);
-    const auto check = QCoreApplication::translate("CloudClean", "检查更新");
-    const auto cancel = QCoreApplication::translate("CloudClean", "取消");
-    button->setText(check);
+    layout->addWidget(m_check);
     connect(page,&QPushButton::clicked,this,[]{
         QDesktopServices::openUrl(QUrl("https://github.com/Limit-fly/CloudClean/releases"));
     });
-    connect(button,&QPushButton::clicked,this,[=] {
-        if (button->text() == cancel) { client->cancel(); return; }
-        status->setText(QCoreApplication::translate("CloudClean", "正在检查正式版…"));
-        button->setText(cancel);
-        client->check();
+    connect(m_check,&QPushButton::clicked,this,[this]{ check(); });
+    m_progress = new QProgressDialog(this);
+    m_progress->setWindowTitle(QCoreApplication::translate("CloudClean","软件更新"));
+    m_progress->setWindowModality(Qt::ApplicationModal);
+    m_progress->setAutoClose(false);
+    m_progress->setAutoReset(false);
+    m_progress->setMinimumWidth(410);
+    m_progress->setMinimumDuration(0);
+    connect(m_progress,&QProgressDialog::canceled,m_job,&UpdateJob::cancel);
+    connect(m_job,&UpdateJob::failed,this,[this](const QString &message) {
+        bool visible = m_progress->isVisible();
+        m_progress->hide();
+        m_progress->reset();
+        status(message);
+        if (visible) MessageDialog::info(window(),QCoreApplication::translate("CloudClean","软件更新"),message);
     });
-    connect(client,&ReleaseClient::failed,this,[=](const QString &message) {
-        status->setText(message);
-        button->setText(check);
+    connect(m_job,&UpdateJob::checked,this,[this](bool newer) {
+        if (!newer) { status(QCoreApplication::translate("CloudClean","已是最新正式版")); return; }
+        offer();
     });
-    connect(client,&ReleaseClient::checked,this,[=](bool newer) {
-        button->setText(check);
-        if (!newer) {
-            status->setText(QCoreApplication::translate("CloudClean", "已是最新正式版"));
-            return;
-        }
-        const auto asset = client->release();
-        status->setText(QCoreApplication::translate("CloudClean", "发现新版本 v%1").arg(asset.version));
-        const auto path = QFileDialog::getSaveFileName(this,
-            QCoreApplication::translate("CloudClean", "保存新版完整包"),
-            QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) + "/" + asset.name, "ZIP (*.zip)");
-        if (path.isEmpty() || !path.endsWith(".zip",Qt::CaseInsensitive)) return;
-        button->setText(cancel);
-        client->download(path);
+    connect(m_job,&UpdateJob::progress,this,[this](int p) {
+        m_progress->setLabelText(QCoreApplication::translate("CloudClean","正在下载更新包 %1%").arg(p));
+        m_progress->setValue(p);
     });
-    connect(client,&ReleaseClient::progress,this,[=](int p) {
-        status->setText(QCoreApplication::translate("CloudClean", "正在下载更新包 %1%").arg(p));
+    connect(m_job,&UpdateJob::preparing,this,[this] {
+        m_progress->setRange(0,0);
+        m_progress->setCancelButton(nullptr);
+        m_progress->setLabelText(QCoreApplication::translate("CloudClean","正在校验并解压，稍后将自动重启…"));
     });
-    connect(client,&ReleaseClient::saved,this,[=](const QString &path) {
-        status->setText(QCoreApplication::translate("CloudClean", "下载完成，SHA-256 校验通过"));
-        button->setText(check);
-        if (MessageDialog::confirm(this,status->text(),
-            QCoreApplication::translate("CloudClean", "请退出当前程序，把完整压缩包解压到新目录并运行新版。旧版可保留用于回退。\n%1").arg(path),
-            QCoreApplication::translate("CloudClean", "打开所在目录"),QCoreApplication::translate("CloudClean", "关闭")))
-            QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).absolutePath()));
+    connect(m_job,&UpdateJob::ready,this,[this] {
+        if (m_busy()) { m_job->cancel(); return; }
+        if (m_job->commit()) QCoreApplication::quit();
     });
+}
+
+void UpdatePanel::configure(const QString &settings, bool sandbox, std::function<bool()> busy)
+{
+    m_sandbox = sandbox;
+    m_busy = busy;
+    auto *box = findChild<QCheckBox *>("startupUpdates");
+    box->setChecked(QSettings(settings,QSettings::IniFormat).value("updates/startup",true).toBool());
+    connect(box,&QCheckBox::toggled,this,[settings](bool enabled) {
+        QSettings(settings,QSettings::IniFormat).setValue("updates/startup",enabled);
+    });
+}
+
+void UpdatePanel::startup()
+{
+    if (m_sandbox) return;
+    if (UpdateJob::afterUpdate()) {
+        if (QCoreApplication::arguments().contains("--update-rollback"))
+            MessageDialog::info(window(),QCoreApplication::translate("CloudClean","软件更新"),
+                                QCoreApplication::translate("CloudClean","新版未能正常启动，已自动恢复旧版。"));
+        return;
+    }
+    if (findChild<QCheckBox *>("startupUpdates")->isChecked()) check();
+}
+
+bool UpdatePanel::busy() const { return m_job->busy(); }
+
+void UpdatePanel::status(const QString &text)
+{
+    m_status->setText(text);
+    m_check->setEnabled(true);
+}
+
+void UpdatePanel::check()
+{
+    if (busy()) return;
+    m_status->setText(QCoreApplication::translate("CloudClean","正在检查正式版…"));
+    m_check->setEnabled(false);
+    m_job->check();
+}
+
+void UpdatePanel::offer()
+{
+    // 不打断清理、卸载、扫描或用户正在处理的模态对话框。
+    if (m_busy() || QApplication::activeModalWidget()) {
+        QTimer::singleShot(1200,this,&UpdatePanel::offer);
+        return;
+    }
+    const auto title = QCoreApplication::translate("CloudClean","发现新版本 v%1").arg(m_job->version());
+    status(title);
+    if (m_sandbox) return;
+    if (!MessageDialog::confirm(window(),title,
+        QCoreApplication::translate("CloudClean","当前版本 v%1。确认后自动下载、校验并安装，云净清理将重启。安装失败或新版未正常启动时会尝试恢复旧版。").arg(QCoreApplication::applicationVersion()),
+        QCoreApplication::translate("CloudClean","更新并重启"),QCoreApplication::translate("CloudClean","稍后再说"))) return;
+    if (m_busy()) return;
+    m_check->setEnabled(false);
+    m_progress->setRange(0,100);
+    m_progress->setCancelButtonText(QCoreApplication::translate("CloudClean","取消"));
+    m_progress->setLabelText(QCoreApplication::translate("CloudClean","正在下载更新包 %1%").arg(0));
+    m_progress->setValue(0);
+    m_progress->show();
+    m_job->install();
 }

@@ -1,3 +1,4 @@
+#include "app/Theme.h"
 #include <QCoreApplication>
 #include "ui/RemovalDialog.h"
 #include "ui/widgets/MessageDialog.h"
@@ -29,7 +30,7 @@ RemovalDialog::RemovalDialog(const InstalledApp &app, bool force, const QString 
     m_tree->header()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_tree->setColumnWidth(0,148);
     m_tree->setColumnWidth(2,156);
-    m_tree->setStyleSheet("QTreeWidget::item{height:30px;}");
+    Theme::set(m_tree,"QTreeWidget::item{height:30px;}");
     box->addWidget(m_tree,3);
     m_detail = new QPlainTextEdit;
     m_detail->setReadOnly(true);
