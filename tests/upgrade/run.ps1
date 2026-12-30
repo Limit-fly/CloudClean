@@ -8,15 +8,18 @@ if ($version -notmatch '^\d+\.\d+\.\d+$' -or !(Get-Content "$root/src/core/Relea
 }
 $bundle = "$root/dist/CloudClean-$version-win64.zip"
 $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-$lab = Join-Path $root ("build/upgrade-" + [guid]::NewGuid().ToString('N'))
+$lab = Join-Path $root ("build\upgrade-" + [guid]::NewGuid().ToString('N'))
+# Legacy csc interprets a forward slash as an option delimiter in source paths.
+$versionSource=Join-Path $lab 'Version.cs'
 New-Item -ItemType Directory -Path $lab | Out-Null
-Set-Content -LiteralPath "$lab/Version.cs" -Value "static class LabVersion { public const string Number = ""$version""; }"
-& $compiler /nologo /target:winexe /platform:x64 "/out:$lab\previous.exe" "$lab/Version.cs" "$PSScriptRoot\LabHost.cs"
+Set-Content -LiteralPath $versionSource -Value "static class LabVersion { public const string Number = ""$version""; }"
+& $compiler /nologo /target:winexe /platform:x64 "/out:$lab\previous.exe" $versionSource "$PSScriptRoot\LabHost.cs"
 if ($LASTEXITCODE) { throw "Previous host build failed" }
-& $compiler /nologo /target:winexe /platform:x64 /define:BROKEN "$lab/Version.cs" "/out:$lab\broken.exe" "$PSScriptRoot\LabHost.cs"
+& $compiler /nologo /target:winexe /platform:x64 /define:BROKEN "/out:$lab\broken.exe" $versionSource "$PSScriptRoot\LabHost.cs"
 if ($LASTEXITCODE) { throw 'Host build failed' }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 foreach ($case in 'hash','traversal','locked','crash','success') {
+    "Testing $case with candidate $version"
     $dir = Join-Path $lab "$case test"
     $id = [guid]::NewGuid().ToString('N')
     $stage = Join-Path $dir ".cc-update-$id-a1B2c3"
@@ -51,6 +54,9 @@ foreach ($case in 'hash','traversal','locked','crash','success') {
         $helper = Get-Process -Id ([int](Get-Content "$dir/helper.pid")) -ErrorAction SilentlyContinue
         if ($helper -and !$helper.WaitForExit(70000)) { throw "Helper timed out in $case" }
     } finally { if ($lock) { $lock.Dispose() } }
+    if (Test-Path -LiteralPath "$stage/error") {
+        "Updater result in $case = $(Get-Content -LiteralPath "$stage/error" -Raw)"
+    }
     if ((Get-Content "$dir/fixture.txt") -ne 'unrelated data') { throw 'Unrelated file changed' }
     if ($case -eq 'success') {
         $app = Get-Process -Name CloudClean -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }

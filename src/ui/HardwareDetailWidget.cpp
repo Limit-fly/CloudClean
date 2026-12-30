@@ -52,6 +52,9 @@ QLabel *makeKeyLabel(const QString &text, int width, QWidget *parent)
     label->setTextFormat(Qt::PlainText);
     label->setAlignment(Qt::AlignRight | Qt::AlignTop);
     Theme::set(label,QStringLiteral("color: #8A8A8E; font-size: 13px; padding-top: 1px; background: transparent;"));
+    // Windows Server 可能缺少微软雅黑，须按最终回退字体复核实际宽度。
+    label->ensurePolished();
+    label->setFixedWidth(qMax(width,qMin(320,label->fontMetrics().horizontalAdvance(text)+6)));
     return label;
 }
 

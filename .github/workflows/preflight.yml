@@ -28,14 +28,17 @@ jobs:
           Build-LabProject previous tests/upgrade/driver.pro
           ./scripts/build-updater.ps1
           Build-LabProject desktop app/app.pro
-      - name: Exercise candidate ZIP, startup and rollback
+      - name: Package the candidate ZIP
+        id: package
         env:
           LAB_ENVIRONMENT: ${{ runner.environment }}
         shell: pwsh
-        run: |
-          ./tests/ci/candidate.ps1
-          ./tests/upgrade/run.ps1 | Tee-Object -FilePath build/ci/rollback.log
+        run: ./tests/ci/candidate.ps1
+      - name: Exercise candidate ZIP, startup and rollback
+        shell: pwsh
+        run: ./tests/upgrade/run.ps1 | Tee-Object -FilePath build/ci/rollback.log
       - name: Build and test offline installer in both languages
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         env:
           LAB_ENVIRONMENT: ${{ runner.environment }}
         shell: pwsh
