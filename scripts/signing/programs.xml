@@ -1,0 +1,13 @@
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="CloudClean.exe" product-name="CloudClean" product-version="${version}" file-version="${version}">
+      <authenticode-sign/>
+    </pe-file>
+    <pe-file path="CloudClean.Update.exe" product-name="CloudClean" product-version="${version}" file-version="${version}">
+      <authenticode-sign/>
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

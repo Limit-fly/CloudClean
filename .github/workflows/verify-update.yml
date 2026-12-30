@@ -1,5 +1,6 @@
 name: Verify public update
 on:
+  workflow_call:
   workflow_dispatch:
   release:
     types: [published]

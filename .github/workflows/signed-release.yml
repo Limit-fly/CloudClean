@@ -1,0 +1,193 @@
+name: Signed Windows release
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Request SignPath approval and publish a NEW release (unchecked = isolated test only)
+        type: boolean
+        default: false
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cloudclean-signed-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'Limit-fly/CloudClean' && github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 155
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      previous: ${{ steps.check.outputs.previous }}
+      digest: ${{ steps.check.outputs.digest }}
+    env:
+      REHEARSAL: ${{ !inputs.publish }}
+      SIGNPATH_PROJECT: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+      SIGNPATH_ORG: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+      SIGNPATH_POLICY: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
+        name: Check source, version and release eligibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/signing/release.ps1 -Mode Check
+      - if: inputs.publish
+        name: Require an approved SignPath project
+        env:
+          API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          if (!$env:API_TOKEN -or !$env:SIGNPATH_PROJECT -or !$env:SIGNPATH_ORG -or !$env:SIGNPATH_POLICY) {
+            throw 'Missing SignPath configuration. See docs/code-signing.md.'
+          }
+      - name: Install checksum-pinned Qt, MinGW and Inno Setup
+        env:
+          LAB_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          ./scripts/signing/toolchain.ps1
+          ./tests/ci/inno.ps1
+      - name: Compile desktop app and updater from source
+        run: |
+          . ./tests/ci/common.ps1
+          if ((qmake -query QT_VERSION) -ne '6.12.0') { throw 'Wrong Qt SDK' }
+          Build-LabProject desktop app/app.pro
+          Invoke-LabScript updater ./scripts/build-updater.ps1
+      - if: inputs.publish
+        id: programs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: programs-${{ github.run_attempt }}
+          path: |
+            bin/CloudClean.exe
+            bin/CloudClean.Update.exe
+          if-no-files-found: error
+          retention-days: 1
+      - if: inputs.publish
+        name: Request program signatures and wait for approval
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORG }}
+          project-slug: ${{ env.SIGNPATH_PROJECT }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
+          artifact-configuration-slug: programs
+          github-artifact-id: ${{ steps.programs.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.check.outputs.version }}.0"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: build/signed-programs
+      - name: Verify both executables before deployment
+        env:
+          LAB_ENVIRONMENT: ${{ runner.environment }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          $programs='CloudClean.exe','CloudClean.Update.exe'
+          if ($env:REHEARSAL -eq 'true') {
+            ./tests/ci/rehearse-signing.ps1 -Files ($programs | ForEach-Object { "bin/$_" })
+            ./scripts/signing/verify.ps1 -Version $env:VERSION -Directory bin -Rehearsal
+          } else {
+            ./scripts/signing/verify.ps1 -Version $env:VERSION -Directory build/signed-programs
+            foreach ($file in $programs) { Copy-Item "build/signed-programs/$file" bin -Force }
+          }
+      - name: Build portable ZIP and embed it in the offline installer
+        run: |
+          ./scripts/package.ps1 -UseExistingBinaries
+          ./scripts/build-installer.ps1
+      - if: inputs.publish
+        id: setup
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-${{ github.run_attempt }}
+          path: dist/CloudClean-${{ steps.check.outputs.version }}-win64-setup.exe
+          if-no-files-found: error
+          retention-days: 1
+      - if: inputs.publish
+        name: Request installer signature and wait for approval
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORG }}
+          project-slug: ${{ env.SIGNPATH_PROJECT }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.setup.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.check.outputs.version }}.0"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: build/signed-installer
+      - name: Check final installer, portable ZIP and signature policy
+        env:
+          LAB_ENVIRONMENT: ${{ runner.environment }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          $setup="CloudClean-$env:VERSION-win64-setup.exe"
+          if ($env:REHEARSAL -eq 'true') {
+            ./tests/ci/rehearse-signing.ps1 -Files "dist/$setup"
+            ./scripts/signing/verify.ps1 -Version $env:VERSION -Directory dist -Kind Bundle -Rehearsal
+            try {
+              ./scripts/signing/verify.ps1 -Version $env:VERSION -Directory dist -Kind Bundle
+              throw 'Release gate accepted test credentials'
+            } catch {
+              if ($_.Exception.Message -notlike 'Missing valid timestamped*') { throw }
+              Write-Host 'PASS production verification rejected the test installer'
+            }
+          } else {
+            Copy-Item "build/signed-installer/$setup" dist -Force
+            ./scripts/signing/verify.ps1 -Version $env:VERSION -Directory dist -Kind Bundle
+          }
+      - name: Exercise rollback, restart and installed file hashes
+        run: |
+          ./tests/upgrade/run.ps1
+          ./tests/installer/run.ps1
+      - if: inputs.publish
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-${{ github.run_id }}
+          path: |
+            dist/CloudClean-${{ steps.check.outputs.version }}-win64.zip
+            dist/CloudClean-${{ steps.check.outputs.version }}-win64-setup.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: inputs.publish
+    runs-on: windows-2022
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-${{ github.run_id }}
+          path: dist
+      - name: Recheck signatures and publish only the verified draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ needs.build.outputs.previous }}
+          PREVIOUS_DIGEST: ${{ needs.build.outputs.digest }}
+          REHEARSAL: 'false'
+        run: ./scripts/signing/release.ps1 -Mode Publish
+
+  # GITHUB_TOKEN-created releases do not trigger the normal release event workflows.
+  check-update:
+    needs: publish
+    uses: ./.github/workflows/verify-update.yml
+  upgrade:
+    needs: [build, publish]
+    uses: ./.github/workflows/published-upgrade.yml
+    with:
+      expected: v${{ needs.build.outputs.version }}
+      previous: ${{ needs.build.outputs.previous }}
+      digest: ${{ needs.build.outputs.digest }}

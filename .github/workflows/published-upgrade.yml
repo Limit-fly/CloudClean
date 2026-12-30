@@ -1,5 +1,16 @@
 name: Upgrade a published Windows client
 on:
+  workflow_call:
+    inputs:
+      expected:
+        type: string
+        required: true
+      previous:
+        type: string
+        required: true
+      digest:
+        type: string
+        required: true
   workflow_dispatch:
   release:
     types: [published]
@@ -18,7 +29,9 @@ jobs:
         shell: pwsh
         env:
           LAB_ENVIRONMENT: ${{ runner.environment }}
-          EXPECTED_TAG: ${{ github.event.release.tag_name }}
+          EXPECTED_TAG: ${{ inputs.expected || github.event.release.tag_name }}
+          PREVIOUS_VERSION: ${{ inputs.previous }}
+          PREVIOUS_DIGEST: ${{ inputs.digest }}
         run: |
           . ./tests/ci/common.ps1
           Invoke-LabScript published ./tests/upgrade/published.ps1

@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Run after a release build in a Qt MinGW environment.
+param([switch]$UseExistingBinaries)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $qt = (qmake -query QT_INSTALL_PREFIX).Trim()
 $gcc = Split-Path (Split-Path (Get-Command g++.exe).Source)
-& "$PSScriptRoot/build-updater.ps1"
+# Recompiling after a signing request would silently replace the signed helper.
+if (!$UseExistingBinaries) { & "$PSScriptRoot/build-updater.ps1" }
 $exe = Get-Item "$root/bin/CloudClean.exe"
 $version = $exe.VersionInfo.ProductVersion -replace '\.0$',''
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Missing application version' }

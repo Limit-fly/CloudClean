@@ -34,6 +34,7 @@ try {
     Set-Content -LiteralPath "$target\user-data.txt" -Value 'keep'
     Install-TestBundle $setup 'zh'
     if ((Get-FileHash $exe).Hash -ne (Get-FileHash "$root/bin/CloudClean.exe").Hash -or
+        (Get-FileHash "$target/CloudClean.Update.exe").Hash -ne (Get-FileHash "$root/bin/CloudClean.Update.exe").Hash -or
         (Get-ItemProperty -LiteralPath $key).DisplayVersion -ne $version) {throw 'Upgrade mismatch'}
     if ((Get-Content -LiteralPath "$target\user-data.txt") -ne 'keep') {throw 'Upgrade changed user data'}
     $env:Path="$env:windir\System32;$env:windir"

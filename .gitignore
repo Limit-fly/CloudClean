@@ -23,3 +23,6 @@ Makefile*
 !CMakeLists.txt
 __pycache__/
 .env*
+*.pfx
+*.p12
+*.key
