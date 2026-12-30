@@ -4,7 +4,7 @@
 
 struct InstalledApp {
     QString name, publisher, version, command, key;
-    QString quietCommand, location;
+    QString quietCommand, location, displayIcon;
     bool windowsInstaller = false;
     quint64 bytes = 0;
     bool user = false;

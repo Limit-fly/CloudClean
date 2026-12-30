@@ -67,7 +67,7 @@ private:
     void buildUi();
     QWidget *buildScanView();
     QWidget *buildTreeView();
-    QWidget *buildEmptyView();
+    QWidget *buildEmptyView(bool idle = false);
     QWidget *buildCleaningView();
 
     void setMode(Mode mode);
@@ -120,7 +120,7 @@ private:
     QPushButton *m_selectNoneButton = nullptr;
     QPushButton *m_expandButton = nullptr;
 
-    // 卡片堆叠：扫描中 / 清理树 / 空状态 / 清理中
+    // 卡片堆叠：扫描中 / 清理树 / 空状态 / 清理中 / 待扫描
     QStackedWidget *m_stack = nullptr;
     BusyIndicator *m_scanBusy = nullptr;
     QLabel *m_scanStatusLabel = nullptr;

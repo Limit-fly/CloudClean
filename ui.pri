@@ -1,6 +1,7 @@
 # 界面层源码清单（不含 main.cpp）：桌面程序 app.pro 与 GUI 自动化测试 gui_tests.pro 共用。
 
 QT += concurrent
+win32:LIBS += -lmsi
 HEADERS += $$PWD/src/ui/widgets/SceneRaster.h
 SOURCES += $$PWD/src/ui/widgets/SceneRaster.cpp
 HEADERS += $$PWD/src/ui/SceneControls.h
@@ -25,6 +26,8 @@ SOURCES += $$PWD/src/ui/DiskUsageView.cpp
 CONFIG += lrelease embed_translations
 TRANSLATIONS += $$PWD/i18n/cloudclean_en.ts
 
+HEADERS += $$PWD/src/ui/widgets/UninstallIcons.h
+SOURCES += $$PWD/src/ui/widgets/UninstallIcons.cpp
 HEADERS += $$PWD/src/ui/widgets/UninstallSelection.h
 SOURCES += $$PWD/src/ui/widgets/UninstallSelection.cpp
 HEADERS += $$PWD/src/ui/ToolsPages.h

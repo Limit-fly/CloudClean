@@ -5,8 +5,8 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QUuid>
-#include <QSettings>
 #include <algorithm>
+#include <cstring>
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <shellapi.h>
@@ -64,6 +64,50 @@ bool Uninstaller::sameRegistration(const InstalledApp &a, const InstalledApp &b)
         && a.version == b.version && a.publisher == b.publisher && a.windowsInstaller == b.windowsInstaller;
 }
 
+#ifdef Q_OS_WIN
+namespace {
+// 每个子键只打开一次。只请求读取权限，不创建键，也不让 QSettings 反复定位同一子键。
+struct ReadKey {
+    HKEY handle = nullptr;
+    ReadKey() = default;
+    ReadKey(const ReadKey &) = delete;
+    ReadKey &operator=(const ReadKey &) = delete;
+    ~ReadKey() { if (handle) RegCloseKey(handle); }
+
+    QString value(const wchar_t *name) const
+    {
+        wchar_t buffer[512];
+        DWORD type = 0, bytes = sizeof buffer;
+        auto data = reinterpret_cast<BYTE *>(buffer);
+        auto result = RegQueryValueExW(handle, name, nullptr, &type, data, &bytes);
+        QByteArray extra;
+        if (result == ERROR_MORE_DATA && bytes <= 65536) {
+            extra.resize(bytes);
+            data = reinterpret_cast<BYTE *>(extra.data());
+            result = RegQueryValueExW(handle, name, nullptr, &type, data, &bytes);
+        }
+        if (result != ERROR_SUCCESS) return {};
+        if (type == REG_DWORD && bytes == sizeof(DWORD)) {
+            DWORD number;
+            std::memcpy(&number, data, sizeof number);
+            return QString::number(number);
+        }
+        if ((type != REG_SZ && type != REG_EXPAND_SZ) || bytes % sizeof(wchar_t)) return {};
+        const auto text = reinterpret_cast<const wchar_t *>(data);
+        int length = int(bytes / sizeof(wchar_t));
+        while (length && !text[length-1]) --length;
+        return QString::fromWCharArray(text, length);
+    }
+
+    QString expanded(const wchar_t *name) const
+    {
+        const auto raw = value(name).trimmed();
+        return raw.contains('%') ? RegistryScanner::expandEnvironment(raw).trimmed() : raw;
+    }
+};
+}
+#endif
+
 QVector<InstalledApp> Uninstaller::inventory(bool sandbox, bool includeProtected)
 {
     QVector<InstalledApp> apps;
@@ -72,49 +116,55 @@ QVector<InstalledApp> Uninstaller::inventory(bool sandbox, bool includeProtected
     QSet<QString> seen;
     for (bool user : {false, true}) {
         for (int view : {64, 32}) {
-            const QString root = (user ? QStringLiteral("HKEY_CURRENT_USER") : QStringLiteral("HKEY_LOCAL_MACHINE"))
-                               + "\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
-            QSettings registry(root, view == 64 ? QSettings::Registry64Format : QSettings::Registry32Format);
-            registry.setFallbacksEnabled(false);
-            for (const auto &key : registry.childGroups()) {
-                registry.beginGroup(key);
+            const REGSAM flags = view == 64 ? KEY_WOW64_64KEY : KEY_WOW64_32KEY;
+            ReadKey root;
+            if (RegOpenKeyExW(user ? HKEY_CURRENT_USER : HKEY_LOCAL_MACHINE,
+                              L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall", 0,
+                              KEY_ENUMERATE_SUB_KEYS | flags, &root.handle) != ERROR_SUCCESS) continue;
+            for (DWORD index = 0; ; ++index) {
+                wchar_t name[256];
+                DWORD length = 256;
+                if (RegEnumKeyExW(root.handle, index, name, &length, nullptr, nullptr, nullptr, nullptr)
+                    != ERROR_SUCCESS) break;
+                ReadKey key;
+                if (RegOpenKeyExW(root.handle, name, 0, KEY_QUERY_VALUE | flags, &key.handle)
+                    != ERROR_SUCCESS) continue;
                 InstalledApp app;
-                app.key = key;
+                app.name = key.value(L"DisplayName").trimmed();
+                // 仅列表可提前跳过隐藏项。残留分析仍需读取这些项以保护共享目录。
+                if (!includeProtected && (app.name.isEmpty() || key.value(L"SystemComponent").toInt()
+                    || key.value(L"NoRemove").toInt() || !key.value(L"ParentKeyName").isEmpty()
+                    || key.value(L"ReleaseType").contains("Update", Qt::CaseInsensitive))) continue;
+                app.key = QString::fromWCharArray(name, length);
                 app.user = user;
                 app.view = view;
-                app.name = registry.value("DisplayName").toString().trimmed();
-                app.publisher = registry.value("Publisher").toString();
-                app.version = registry.value("DisplayVersion").toString();
-                app.bytes = registry.value("EstimatedSize").toULongLong() * 1024;
-                app.command = RegistryScanner::expandEnvironment(registry.value("UninstallString").toString()).trimmed();
-                app.quietCommand = RegistryScanner::expandEnvironment(registry.value("QuietUninstallString").toString()).trimmed();
-                app.location = RegistryScanner::expandEnvironment(registry.value("InstallLocation").toString()).trimmed();
+                app.command = key.expanded(L"UninstallString");
+                app.quietCommand = key.expanded(L"QuietUninstallString");
+                app.location = key.expanded(L"InstallLocation");
                 if (app.location.size() > 1 && app.location.startsWith('"') && app.location.endsWith('"'))
                     app.location = app.location.mid(1, app.location.size()-2);
                 if (!app.location.isEmpty()) app.location = QDir::cleanPath(app.location);
-                app.windowsInstaller = registry.value("WindowsInstaller").toInt()
+                app.windowsInstaller = key.value(L"WindowsInstaller").toInt()
                     || app.command.contains("msiexec", Qt::CaseInsensitive)
                     || app.quietCommand.contains("msiexec", Qt::CaseInsensitive);
-                if (app.command.isEmpty() && app.windowsInstaller && QUuid(key).toString().compare(key, Qt::CaseInsensitive) == 0)
-                    app.command = "msiexec.exe /x " + key;
-                const bool hidden = registry.value("SystemComponent").toInt() || registry.value("NoRemove").toInt()
-                                 || !registry.value("ParentKeyName").toString().isEmpty()
-                                 || registry.value("ReleaseType").toString().contains("Update", Qt::CaseInsensitive);
-                registry.endGroup();
-                const auto id = QString::number(user) + '\n' + key.toLower() + '\n' + app.command + '\n' + app.location;
-                // 隐藏组件不能显示为卸载目标，但必须参与共享路径判定。
-                if ((includeProtected || (!hidden && !app.name.isEmpty()))
-                    && (!app.command.isEmpty() || !app.quietCommand.isEmpty() || !app.location.isEmpty())
-                    && (includeProtected || !seen.contains(id))) {
+                if (app.command.isEmpty() && app.windowsInstaller
+                    && QUuid(app.key).toString().compare(app.key, Qt::CaseInsensitive) == 0)
+                    app.command = "msiexec.exe /x " + app.key;
+                if (app.command.isEmpty() && app.quietCommand.isEmpty() && app.location.isEmpty()) continue;
+                if (!includeProtected) {
+                    const auto id = QString::number(user) + '\n' + app.key.toLower() + '\n' + app.command + '\n' + app.location;
+                    if (seen.contains(id)) continue;
                     seen.insert(id);
-                    apps.append(app);
+                    app.displayIcon = key.expanded(L"DisplayIcon");
                 }
+                app.publisher = key.value(L"Publisher");
+                app.version = key.value(L"DisplayVersion");
+                app.bytes = key.value(L"EstimatedSize").toULongLong() * 1024;
+                apps.append(app);
             }
         }
     }
-    std::sort(apps.begin(), apps.end(), [](const auto &a, const auto &b) {
-        return a.name.localeAwareCompare(b.name) < 0;
-    });
+    // 调用方只按注册信息匹配；列表由视图按用户选择的列排序一次。
 #endif
     return apps;
 }

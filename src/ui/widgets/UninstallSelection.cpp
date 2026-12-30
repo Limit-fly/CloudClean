@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "ui/widgets/UninstallSelection.h"
 #include "app/Theme.h"
+#include "ui/widgets/UninstallIcons.h"
 #include <QApplication>
 #include <QKeyEvent>
 #include <QPainter>
 #include <QStyledItemDelegate>
 #include <QTreeWidget>
+#include <iterator>
 
 namespace {
 constexpr int boxSize=18;
@@ -43,9 +45,53 @@ QIcon checkIcon(bool checked,const QColor &accent,bool dark,qreal scale)
     return icon;
 }
 
+// 有些运行库没有独立图标。用软件名称生成稳定的首字标记，不依赖安装顺序。
+void drawInitial(QPainter *painter, const QRect &target, const QString &name)
+{
+    static constexpr QRgb colors[] = {0xff2366a1, 0xff047769, 0xff6749ac, 0xffad4b35, 0xff476281, 0xffa23869};
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(QColor::fromRgb(colors[qHash(name, 0) % std::size(colors)]));
+    painter->drawRoundedRect(target, 5, 5);
+    auto font = painter->font();
+    font.setPixelSize(12);
+    font.setBold(true);
+    painter->setFont(font);
+    painter->setPen(Qt::white);
+    const auto initial = name.front().isHighSurrogate() ? name.left(2) : name.left(1);
+    painter->drawText(target, Qt::AlignCenter, initial.toUpper());
+}
+
 class UninstallDelegate final : public QStyledItemDelegate {
 public:
-    explicit UninstallDelegate(QTreeWidget *view) : QStyledItemDelegate(view),m_view(view) {}
+    explicit UninstallDelegate(QTreeWidget *view) : QStyledItemDelegate(view),m_view(view), m_loader(new UninstallIcons(view)) {}
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        if (index.column() != 0) {
+            QStyledItemDelegate::paint(painter, option, index);
+            return;
+        }
+        QStyleOptionViewItem opt(option);
+        initStyleOption(&opt, index);
+        auto *style = m_view->style();
+        // 由当前主题计算文字省略和背景范围，为复选框与应用图标保留独立空间。
+        const auto area = style->subElementRect(QStyle::SE_ItemViewItemDecoration, &opt, m_view);
+        style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, m_view);
+        painter->save();
+        painter->setClipRect(opt.rect, Qt::IntersectClip);
+        const auto state = index.data(Qt::CheckStateRole);
+        if (state.isValid())
+            m_icons[state.toInt() == Qt::Checked].paint(painter, area.left(), area.center().y()-8, boxSize, boxSize);
+        const QRect target(area.left()+26, area.center().y()-9, 20, 20);
+        const auto icon = m_loader->request(index.data(UninstallIcons::SourceRole).toString());
+        if (icon.isNull()) drawInitial(painter, target, opt.text.isEmpty() ? QStringLiteral("?") : opt.text);
+        else {
+            painter->setRenderHint(QPainter::SmoothPixmapTransform);
+            painter->drawPixmap(target, icon);
+        }
+        painter->restore();
+    }
 
     bool editorEvent(QEvent *event,QAbstractItemModel *,const QStyleOptionViewItem &,
                      const QModelIndex &index) override
@@ -64,11 +110,11 @@ protected:
         const auto state=index.siblingAtColumn(0).data(Qt::CheckStateRole);
         const bool checked=state.isValid() && state.toInt()==Qt::Checked;
         option->state.setFlag(QStyle::State_Selected,checked);
-        if (index.column()!=0 || !state.isValid()) return;
+        if (index.column()!=0) return;
         // 复用样式的图标布局，文字省略、对齐、列宽和高 DPI 均由视图处理。
         option->features.setFlag(QStyleOptionViewItem::HasCheckIndicator,false);
         option->features.setFlag(QStyleOptionViewItem::HasDecoration,true);
-        option->decorationSize=QSize(boxSize,boxSize);
+        option->decorationSize=QSize(49,20);
         const auto accent=Theme::primary();
         const bool dark=Theme::current().dark;
         const auto scale=m_view->devicePixelRatioF();
@@ -79,10 +125,11 @@ protected:
             m_icons[0]=checkIcon(false,accent,dark,scale);
             m_icons[1]=checkIcon(true,accent,dark,scale);
         }
-        option->icon=m_icons[checked];
+        option->icon=QIcon();
     }
 private:
     QTreeWidget *m_view;
+    UninstallIcons *m_loader;
     mutable QIcon m_icons[2];
     mutable QColor m_accent;
     mutable qreal m_scale=0;

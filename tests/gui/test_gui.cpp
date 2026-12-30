@@ -7,7 +7,7 @@
  *   3. 取消勾选单个文件，验证汇总金额、分类/文件夹半选状态联动；
  *   4. 点击“全不选”，再点击文件夹复选框（仅选中该文件夹），验证“一键清理”按钮大小与可用状态；
  *   5. 点击“一键清理”，自动确认弹窗与关闭结果弹窗，验证沙盒文件删除、未勾选文件保留、历史写入；
- *   6. 验证搜索过滤、清理后自动重新扫描，以及注册表页 / 硬件页的后台管线。
+ *   6. 验证搜索过滤、清理后手动重新扫描，以及注册表页 / 硬件页的后台管线。
  *
  * 控制台只输出 ASCII 的 PASS/FAIL 行，中文明细写入 Markdown 报告文件。
  */
@@ -62,6 +62,8 @@ static quint64 cpuTime()
 #include "core/RegistryModels.h"
 #include "ui/CleanPage.h"
 #include "ui/ToolsPages.h"
+#include "ui/widgets/UninstallIcons.h"
+#include "app/IconProvider.h"
 #include <QSpinBox>
 #include <QComboBox>
 #include <QTabWidget>
@@ -225,11 +227,26 @@ static void testUninstallRows(UninstallPage *page,bool capture)
 {
     auto *table=page->findChild<QTreeWidget *>("uninstallTable");
     auto *view=table->viewport();
-    auto *one=new QTreeWidgetItem(table,{"7-Zip","24.08","Igor Pavlov","5 MB","所有用户"});
-    auto *two=new QTreeWidgetItem(table,{"Notepad++","8.7","Notepad++ Team","18 MB","当前用户"});
-    auto *three=new QTreeWidgetItem(table,{"ShareX","17.0","ShareX Team","83 MB","当前用户"});
+    auto *one=new QTreeWidgetItem(table,{"Archive Demo","24.08","Demo Tools","5 MB","所有用户"});
+    auto *two=new QTreeWidgetItem(table,{"Notepad Demo","8.7","Demo Studio","18 MB","当前用户"});
+    auto *three=new QTreeWidgetItem(table,{"Web Demo","17.0","Demo Browser","83 MB","当前用户"});
     auto *blocked=new QTreeWidgetItem(table,{"系统管理的应用","1.0","Windows","—","所有用户"});
-    for (auto *item:{one,two,three}) item->setCheckState(0,Qt::Unchecked);
+    QTemporaryDir icons;
+    int i=0;
+    for (auto *item:{one,two,three}) {
+        const auto file=icons.filePath(QStringLiteral("sample icon,%1.ico").arg(i));
+        const QStringList names{"registry","log","browser"}, colors{"#F09D3F","#22B984","#518CFF"};
+        IconProvider::pixmap(names[i],48,colors[i]).save(file);
+        item->setData(0,UninstallIcons::SourceRole,"\""+file+"\",0");
+        item->setCheckState(0,Qt::Unchecked);
+        ++i;
+    }
+    check(!UninstallIcons::extract(one->data(0,UninstallIcons::SourceRole).toString()).isNull()
+          && UninstallIcons::extract("//server/share/test.exe,0").isNull()
+          && UninstallIcons::extract("relative.exe").isNull()
+          && UninstallIcons::extract("msi:invalid").isNull()
+          && UninstallIcons::extract("C:/missing.ico").isNull(),
+          QStringLiteral("本地图标支持空格、引号、逗号和编号，拒绝远程、相对和无效路径"));
     blocked->setDisabled(true);
     const auto initial=Theme::current();
     auto opts=initial;
@@ -267,13 +284,14 @@ static void testUninstallRows(UninstallPage *page,bool capture)
           && two->checkState(0)==Qt::Unchecked && !blocked->data(0,Qt::CheckStateRole).isValid(),
           QStringLiteral("独立多选，右键、空白区和不可用行不会改变勾选"));
     if (capture) {
-        const QRect sample(0,0,table->width(),table->visualItemRect(blocked).bottom()+view->y()+5);
-        table->grab(sample).save("build/uninstall-dark.png");
+        const int y=page->findChild<QWidget *>("selectionStrip")->y();
+        const QRect sample(table->x(),y,table->width(),table->y()-y+table->visualItemRect(blocked).bottom()+view->y()+5);
+        page->grab(sample).save("build/uninstall-dark.png");
         opts.preset=0;
         opts.dark=false;
         Theme::apply(opts);
         QTest::qWait(100);
-        table->grab(sample).save("build/uninstall-light.png");
+        page->grab(sample).save("build/uninstall-light.png");
     }
     table->setCurrentItem(three,2);
     QTest::keyClick(table,Qt::Key_Space);
@@ -287,6 +305,30 @@ static void testUninstallRows(UninstallPage *page,bool capture)
     QTest::mouseClick(view,Qt::LeftButton,{},pos(two,1));
     check(one->isHidden() && one->checkState(0)==Qt::Checked && two->checkState(0)==Qt::Checked,
           QStringLiteral("筛选后按实际可见行切换，保留其他行勾选"));
+    auto *allButton=findButtonByPrefix(page,"全选");
+    auto *invert=findButtonByPrefix(page,"反选");
+    auto *clear=findButtonByPrefix(page,"取消全选");
+    check(allButton && invert && clear,QStringLiteral("卸载列表提供全选、反选、取消全选"));
+    if (allButton && invert && clear) {
+        clear->click();
+        check(one->checkState(0)==Qt::Checked && two->checkState(0)==Qt::Unchecked
+              && !clear->isEnabled(),QStringLiteral("取消全选只影响筛选结果"));
+        allButton->click();
+        check(two->checkState(0)==Qt::Checked && three->checkState(0)==Qt::Unchecked
+              && !allButton->isEnabled(),QStringLiteral("全选不会选入隐藏项"));
+        page->filter("");
+        invert->click();
+        check(one->checkState(0)==Qt::Unchecked && two->checkState(0)==Qt::Unchecked
+              && three->checkState(0)==Qt::Checked && !blocked->data(0,Qt::CheckStateRole).isValid(),
+              QStringLiteral("对混合选择反选并跳过禁用项"));
+        allButton->click();
+        check(one->checkState(0)==Qt::Checked && two->checkState(0)==Qt::Checked
+              && three->checkState(0)==Qt::Checked && !blocked->data(0,Qt::CheckStateRole).isValid()
+              && !findButtonByPrefix(page,"卸载所选")->isEnabled(),QStringLiteral("全选不触发卸载，不绕过沙盒"));
+        page->filter("no-such-fixture");
+        check(!allButton->isEnabled() && !invert->isEnabled() && !clear->isEnabled(),
+              QStringLiteral("空列表禁用批量选择"));
+    }
     page->filter("");
     table->clear();
     Theme::apply(initial);
@@ -351,6 +393,15 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    auto *startScan = findButtonByPrefix(cleanPage, "开始扫描");
+    QTest::qWait(1400);
+    check(startScan && startScan->isVisible() && !cleanPage->isBusy() && !tree->topLevelItemCount()
+          && !findButtonByPrefix(cleanPage, "  一键清理")->isEnabled(),
+          QStringLiteral("启动后等待手动扫描，不创建结果或启用清理"));
+    if (!startScan) return 1;
+    if (qEnvironmentVariableIsSet("CLOUDCLEAN_CAPTURE_TESTS")) window.grab().save("build/idle.png");
+    QTest::mouseClick(startScan, Qt::LeftButton);
+    check(cleanPage->isBusy(),QStringLiteral("点击开始扫描才启动后台工作"));
     const bool scanDone = waitFor([cleanPage]() { return !cleanPage->isBusy(); }, 20000);
     check(scanDone, QStringLiteral("后台扫描完成且界面恢复空闲"));
     QTest::qWait(150);
@@ -762,7 +813,7 @@ int main(int argc, char *argv[])
     check(userFolder && userFolder->data(0, CheckDelegate::CheckRole).toInt() == 0, QStringLiteral("其他文件夹保持未选状态"));
 
     // ---------------- 一键清理完整流程 ----------------
-    section(QStringLiteral("4. 一键清理：确认弹窗 → 清理进度 → 结果弹窗 → 自动重新扫描"));
+    section(QStringLiteral("4. 一键清理：确认弹窗 → 清理进度 → 结果弹窗 → 手动重新扫描"));
     DialogAutoCloser closer;
     const QString alphaPath = QDir::cleanPath(winTemp + QStringLiteral("/alpha.tmp"));
     const QString betaPath = QDir::cleanPath(winTemp + QStringLiteral("/beta.tmp"));
@@ -775,8 +826,11 @@ int main(int argc, char *argv[])
                && !QFileInfo::exists(readmePath) && closer.clicked >= 2;
     }, 25000);
     check(cleaned, QStringLiteral("确认弹窗与结果弹窗均被自动确认，所选文件完成清理"), QStringLiteral("自动点击弹窗 %1 次").arg(closer.clicked));
-    check(waitFor([cleanPage]() { return !cleanPage->isBusy(); }, 20000) && waitFor([cleanPage]() { return !cleanPage->isBusy(); }, 5000),
-          QStringLiteral("清理完成后自动重新扫描并回到空闲状态"));
+    check(waitFor([&]() { return !cleanPage->isBusy() && startScan->isVisible(); }, 5000)
+          && tree->topLevelItemCount() == 0, QStringLiteral("清理后清空旧快照，等待用户手动扫描"));
+    QTest::mouseClick(startScan, Qt::LeftButton);
+    check(waitFor([&]() { return !cleanPage->isBusy() && tree->topLevelItemCount() > 0; }, 20000),
+          QStringLiteral("手动重新扫描后结果可用"));
 
     check(closer.titles.contains(QStringLiteral("确认清理垃圾文件？")), QStringLiteral("清理前弹出确认对话框（标题：确认清理垃圾文件？）"),
           closer.titles.join(QStringLiteral(" / ")));
@@ -1190,7 +1244,16 @@ int main(int argc, char *argv[])
               && findButtonByPrefix(&window, "Restore backup"), QStringLiteral("新增卸载、磁盘和还原控件英文切换"));
         if (auto *clean = findButtonByPrefix(&window, "  Disk cleanup")) clean->click();
         QTest::qWait(100);
-        check(window.findChild<QTreeWidget *>("cleanTree")->topLevelItemCount() > 0
+        auto *englishPage = window.findChild<CleanPage *>();
+        auto *manual = findButtonByPrefix(englishPage,"Start scan");
+        auto *englishApps = window.findChild<UninstallPage *>();
+        check(manual && manual->isVisible() && !englishPage->isBusy()
+              && window.findChild<QTreeWidget *>("cleanTree")->topLevelItemCount() == 0
+              && findButtonByPrefix(englishApps,"Select all") && findButtonByPrefix(englishApps,"Invert selection")
+              && findButtonByPrefix(englishApps,"Clear selection"),QStringLiteral("切换英文保留手动扫描模式和三个批量选择按钮"));
+        if (manual) manual->click();
+        check(waitFor([&] { return !englishPage->isBusy(); },4000)
+            && window.findChild<QTreeWidget *>("cleanTree")->topLevelItemCount() > 0
             && findTopItemByName(window.findChild<QTreeWidget *>("cleanTree"), "User temporary files")
             && window.findChild<QTabBar *>("hwTabs")->tabText(0) == "Overview",
             QStringLiteral("后台清理规则和硬件标签使用英文"));

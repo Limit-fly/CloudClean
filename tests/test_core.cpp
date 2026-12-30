@@ -606,6 +606,7 @@ static void testRemoval(const QString &tempRoot)
     }
     const auto exe = "\"" + QDir::toNativeSeparators(QCoreApplication::applicationFilePath()) + "\"";
     regSetString(path,"DisplayName",name);
+    regSetString(path,"DisplayIcon",exe + ",-7");
     regSetString(path,"UninstallString",exe + " --mock-normal");
     regSetString(path,"QuietUninstallString",exe + " --mock-quiet");
     regSetString(path,"InstallLocation",data.path());
@@ -617,6 +618,7 @@ static void testRemoval(const QString &tempRoot)
         if (app.user && app.key == name && app.name == name && app.command == exe + " --mock-normal"
             && app.quietCommand == exe + " --mock-quiet") item = app;
     check(!item.key.isEmpty(),QStringLiteral("枚举独立模拟卸载记录"));
+    check(item.displayIcon == exe + ",-7",QStringLiteral("保留带引号的图标路径和资源编号"));
     if (!item.key.isEmpty()) {
         Uninstaller::Session session(false);
         quint32 code = 99;

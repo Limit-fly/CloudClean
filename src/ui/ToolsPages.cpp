@@ -10,6 +10,7 @@
 #include "core/Format.h"
 #include "ui/widgets/MessageDialog.h"
 #include "ui/widgets/UninstallSelection.h"
+#include "ui/widgets/UninstallIcons.h"
 #include <QtConcurrent/QtConcurrentRun>
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -59,13 +60,25 @@ QHBoxLayout *header(QWidget *page, const QString &title, const QString &hint)
     return bar;
 }
 
-QTreeWidget *table(QWidget *page, QLabel *&summary, const QStringList &labels)
+QTreeWidget *table(QWidget *page, QLabel *&summary, const QStringList &labels,
+                   QHBoxLayout *summaryActions = nullptr)
 {
     summary = new QLabel;
     summary->setTextFormat(Qt::PlainText);
     Theme::set(summary,"background:#FFF4F4;color:#1F1F1F;padding:12px;border-radius:9px");
     summary->setWordWrap(true);
-    page->layout()->addWidget(summary);
+    if (summaryActions) {
+        auto *strip = new QWidget(page);
+        strip->setObjectName("selectionStrip");
+        Theme::set(strip,"QWidget#selectionStrip{background:#FFF4F4;border-radius:9px;}");
+        Theme::set(summary,"color:#1F1F1F;background:transparent;padding:6px");
+        summaryActions->setContentsMargins(6, 5, 12, 5);
+        summaryActions->insertWidget(0, summary, 1);
+        strip->setLayout(summaryActions);
+        page->layout()->addWidget(strip);
+    } else {
+        page->layout()->addWidget(summary);
+    }
     auto *view = new QTreeWidget;
     view->setRootIsDecorated(false);
     view->setUniformRowHeights(true);
@@ -265,10 +278,23 @@ UninstallPage::UninstallPage(const AppConfig &config, QWidget *parent)
     bar->addWidget(m_mode);
     m_refresh = button(bar, QCoreApplication::translate("CloudClean", "刷新"));
     m_start = button(bar, QCoreApplication::translate("CloudClean", "卸载所选"), true);
+    auto *actions = new QHBoxLayout;
+    m_all = button(actions, QCoreApplication::translate("CloudClean", "全选"));
+    m_invert = button(actions, QCoreApplication::translate("CloudClean", "反选"));
+    m_clear = button(actions, QCoreApplication::translate("CloudClean", "取消全选"));
+    for (auto *action : {m_all, m_invert, m_clear}) {
+        action->setObjectName("linkButton");
+        action->setToolTip(QCoreApplication::translate("CloudClean", "仅更改当前可见且可卸载的项目"));
+        action->setEnabled(false);
+    }
+    connect(m_all, &QPushButton::clicked, this, [this] { selectVisible(Selection::All); });
+    connect(m_invert, &QPushButton::clicked, this, [this] { selectVisible(Selection::Invert); });
+    connect(m_clear, &QPushButton::clicked, this, [this] { selectVisible(Selection::Clear); });
     m_table = table(this, m_summary, {QCoreApplication::translate("CloudClean", "软件名称"), QCoreApplication::translate("CloudClean", "版本"), QCoreApplication::translate("CloudClean", "发布者"),
-                                    QCoreApplication::translate("CloudClean", "估计大小"), QCoreApplication::translate("CloudClean", "范围")});
+                                    QCoreApplication::translate("CloudClean", "估计大小"), QCoreApplication::translate("CloudClean", "范围")}, actions);
     m_table->setObjectName("uninstallTable");
     setupUninstallSelection(m_table);
+    m_table->header()->setSortIndicator(0, Qt::AscendingOrder);
     m_table->setColumnWidth(0, 300);
     m_table->setColumnWidth(1, 120);
     m_table->setColumnWidth(2, 190);
@@ -278,7 +304,7 @@ UninstallPage::UninstallPage(const AppConfig &config, QWidget *parent)
     connect(m_mode, &QComboBox::currentIndexChanged, this, [this](int mode) {
         m_residue->setEnabled(!m_sandbox && mode != 2);
         // 切换卸载方式后清空旧选择，避免把普通卸载队列误用于强制模式。
-        if (m_loaded && !m_running && !m_sandbox) display();
+        if (m_loaded && !m_running && !m_sandbox) applyMode();
     });
     connect(m_refresh, &QPushButton::clicked, this, &UninstallPage::refresh);
     connect(m_start, &QPushButton::clicked, this, &UninstallPage::begin);
@@ -313,6 +339,7 @@ void UninstallPage::refresh()
         return;
     }
     m_running = true;
+    setSelectionActions(0, 0);
     m_mode->setEnabled(false);
     m_residue->setEnabled(false);
     m_refresh->setEnabled(false);
@@ -325,27 +352,55 @@ void UninstallPage::refresh()
 void UninstallPage::display()
 {
     m_apps = m_worker.result();
-    QSignalBlocker blocker(m_table);
-    m_table->clear();
+    const QSignalBlocker blocker(m_table);
+    m_table->setUpdatesEnabled(false);
     m_table->setSortingEnabled(false);
+    m_table->clear();
+    // 离线创建各行，附加数据时不触发 model 通知，最后批量插入并按当前列排序。
+    QList<QTreeWidgetItem *> rows;
+    rows.reserve(m_apps.size());
     for (int i = 0; i < m_apps.size(); ++i) {
-        const auto &app = m_apps[i];
-        auto *row = new SizeRow(m_table, {app.name, app.version, app.publisher, {},
+        const auto &app = m_apps.at(i);
+        auto *row = new SizeRow(nullptr, {app.name, app.version, app.publisher, {},
                                   app.user ? QCoreApplication::translate("CloudClean", "当前用户") : QCoreApplication::translate("CloudClean", "所有用户")}, 3, app.bytes);
         row->setData(0, Qt::UserRole, i);
-        const bool supported = m_mode->currentIndex() == 2 ? !app.windowsInstaller
-              : Uninstaller::commandFor(app, m_mode->currentIndex() == 1).valid();
-        if (supported) row->setCheckState(0, Qt::Unchecked);
-        else row->setDisabled(true);
+        const auto normal = Uninstaller::commandFor(app, false);
+        const auto quiet = Uninstaller::commandFor(app, true);
+        auto source = app.displayIcon;
+        if (source.isEmpty()) {
+            if (app.windowsInstaller) source = "msi:" + app.key;
+            else source = normal.valid() ? normal.program : quiet.program;
+        }
+        row->setData(0, UninstallIcons::SourceRole, source);
+        // 缓存仅供展示，执行时 Session 仍重新核验命令及注册记录。
+        row->setData(0, ModesRole, (normal.valid() ? 1 : 0) | (quiet.valid() ? 2 : 0)
+                     | (app.windowsInstaller ? 0 : 4));
+        rows.append(row);
     }
+    m_table->addTopLevelItems(rows);
     m_table->setSortingEnabled(true);
-    m_table->sortItems(0, Qt::AscendingOrder);
     m_table->setEnabled(true);
     m_mode->setEnabled(true);
     m_residue->setEnabled(m_mode->currentIndex() != 2);
     m_refresh->setEnabled(true);
     m_running = false;
-    filter(m_filter);
+    if (!m_filter.isEmpty()) filterRows(m_table, m_filter);
+    applyMode();
+    m_table->setUpdatesEnabled(true);
+}
+
+void UninstallPage::applyMode()
+{
+    const QSignalBlocker blocker(m_table);
+    const int mask = 1 << m_mode->currentIndex();
+    for (int i = 0; i < m_table->topLevelItemCount(); ++i) {
+        auto *row = m_table->topLevelItem(i);
+        const bool enabled = row->data(0, ModesRole).toInt() & mask;
+        row->setDisabled(!enabled);
+        row->setData(0, Qt::CheckStateRole, enabled ? QVariant(int(Qt::Unchecked)) : QVariant());
+    }
+    m_table->viewport()->update();
+    updateSelection();
 }
 
 void UninstallPage::filter(const QString &text)
@@ -355,15 +410,52 @@ void UninstallPage::filter(const QString &text)
     updateSelection();
 }
 
-void UninstallPage::updateSelection()
+namespace {
+bool selectable(const QTreeWidgetItem *row)
 {
-    if (m_running || m_sandbox) return;
-    m_queue.clear();
+    return !row->isHidden() && !row->isDisabled() && row->flags().testFlag(Qt::ItemIsUserCheckable)
+        && row->data(0, Qt::CheckStateRole).isValid();
+}
+}
+
+void UninstallPage::setSelectionActions(int available, int checked)
+{
+    m_all->setEnabled(checked < available);
+    m_invert->setEnabled(available > 0);
+    m_clear->setEnabled(checked > 0);
+}
+
+void UninstallPage::selectVisible(Selection selection)
+{
+    if (m_running || !m_table->isEnabled()) return;
+    // 批量操作仅更新一次队列和汇总，不改变被搜索框隐藏的勾选。
+    const QSignalBlocker blocker(m_table);
     for (int i = 0; i < m_table->topLevelItemCount(); ++i) {
         auto *row = m_table->topLevelItem(i);
-        if (!row->isHidden() && !row->isDisabled() && row->checkState(0) == Qt::Checked)
-            m_queue.append(m_apps.at(row->data(0, Qt::UserRole).toInt()));
+        if (!selectable(row)) continue;
+        const bool check = selection == Selection::All
+            || (selection == Selection::Invert && row->checkState(0) != Qt::Checked);
+        row->setCheckState(0, check ? Qt::Checked : Qt::Unchecked);
     }
+    m_table->viewport()->update();
+    updateSelection();
+}
+
+void UninstallPage::updateSelection()
+{
+    if (m_running) return;
+    m_queue.clear();
+    int available = 0, checked = 0;
+    for (int i = 0; i < m_table->topLevelItemCount(); ++i) {
+        auto *row = m_table->topLevelItem(i);
+        if (!selectable(row)) continue;
+        ++available;
+        if (row->checkState(0) != Qt::Checked) continue;
+        ++checked;
+        if (!m_sandbox) m_queue.append(m_apps.at(row->data(0, Qt::UserRole).toInt()));
+    }
+    setSelectionActions(available, checked);
+    if (m_sandbox) return;
     m_summary->setText(m_outcome + QCoreApplication::translate("CloudClean", "共 %1 个软件 · 已选 %2 个可见项目").arg(m_apps.size()).arg(m_queue.size()));
     m_start->setEnabled(!m_queue.isEmpty());
 }
@@ -372,6 +464,7 @@ void UninstallPage::begin()
 {
     if (m_sandbox || m_running || m_queue.isEmpty()) return;
     m_running = true;
+    setSelectionActions(0, 0);
     m_table->setEnabled(false);
     m_start->setEnabled(false);
     m_mode->setEnabled(false);

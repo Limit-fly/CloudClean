@@ -2617,5 +2617,29 @@ Continue only if you trust this uninstaller.
       <source>最高 1080p</source>
       <translation>Up to 1080p</translation>
     </message>
+    <message>
+      <source>按需扫描系统盘</source>
+      <translation>Scan your system drive</translation>
+    </message>
+    <message>
+      <source>点击开始扫描，检查完成后可自行选择要清理的文件。</source>
+      <translation>Start a scan, then choose which files to clean up.</translation>
+    </message>
+    <message>
+      <source>尚未扫描</source>
+      <translation>Not scanned yet</translation>
+    </message>
+    <message>
+      <source>反选</source>
+      <translation>Invert selection</translation>
+    </message>
+    <message>
+      <source>取消全选</source>
+      <translation>Clear selection</translation>
+    </message>
+    <message>
+      <source>仅更改当前可见且可卸载的项目</source>
+      <translation>Only affects visible apps available in this mode</translation>
+    </message>
   </context>
 </TS>

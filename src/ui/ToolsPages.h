@@ -49,6 +49,11 @@ private:
     void display();
     void begin();
     void next();
+    enum class Selection { All, Invert, Clear };
+    enum { ModesRole = Qt::UserRole + 2 };
+    void applyMode();
+    void selectVisible(Selection selection);
+    void setSelectionActions(int available, int checked);
     void updateSelection();
     QVector<InstalledApp> m_apps, m_queue;
     QFutureWatcher<QVector<InstalledApp>> m_worker;
@@ -60,6 +65,6 @@ private:
     int m_index = 0;
     QTimer *m_timer;
     QTreeWidget *m_table;
-    QPushButton *m_refresh, *m_start;
+    QPushButton *m_refresh, *m_start, *m_all, *m_invert, *m_clear;
     QLabel *m_summary;
 };

@@ -71,8 +71,6 @@ CleanPage::CleanPage(const AppConfig &config, QWidget *parent)
     setObjectName(QStringLiteral("pageRoot"));
     buildUi();
     setMode(Mode::Idle);
-    // 启动后立即在后台扫描（清理页是默认首页）。
-    startScan();
 }
 
 CleanPage::~CleanPage()
@@ -219,7 +217,7 @@ void CleanPage::buildUi()
 
     root->addWidget(summaryCard);
 
-    // ---------------- 清理树卡片（内含扫描中 / 清理树 / 空状态 / 清理中 四个视图） ----------------
+    // ---------------- 清理树卡片（内含扫描中 / 清理树 / 空状态 / 清理中 / 待扫描） ----------------
     auto *treeCard = new QFrame(this);
     treeCard->setObjectName(QStringLiteral("treeCard"));
     Theme::set(treeCard,QStringLiteral(
@@ -234,6 +232,7 @@ void CleanPage::buildUi()
     m_stack->addWidget(buildTreeView());    // 1 清理树
     m_stack->addWidget(buildEmptyView());   // 2 空状态
     m_stack->addWidget(buildCleaningView());// 3 清理中
+    m_stack->addWidget(buildEmptyView(true)); // 4 未扫描，不能显示“很干净”
     cardLayout->addWidget(m_stack);
     root->addWidget(treeCard, 1);
 
@@ -336,7 +335,7 @@ QWidget *CleanPage::buildTreeView()
     return view;
 }
 
-QWidget *CleanPage::buildEmptyView()
+QWidget *CleanPage::buildEmptyView(bool idle)
 {
     auto *view = new QWidget(this);
     auto *layout = new QVBoxLayout(view);
@@ -347,19 +346,29 @@ QWidget *CleanPage::buildEmptyView()
     auto *iconLabel = new QLabel(view);
     iconLabel->setFixedSize(76, 76);
     iconLabel->setAlignment(Qt::AlignCenter);
-    Theme::labelIcon(iconLabel, QStringLiteral("check"), 34, Theme::kPrimary);
+    Theme::labelIcon(iconLabel, idle ? QStringLiteral("search") : QStringLiteral("check"), 34, Theme::kPrimary);
     Theme::set(iconLabel,QStringLiteral("background: #FFF1F1; border-radius: 38px;"));
     layout->addWidget(iconLabel, 0, Qt::AlignHCenter);
 
-    auto *title = new QLabel(QCoreApplication::translate("CloudClean", "C 盘很干净，没有发现可清理的垃圾"), view);
+    auto *title = new QLabel(idle ? QCoreApplication::translate("CloudClean", "按需扫描系统盘")
+                                  : QCoreApplication::translate("CloudClean", "C 盘很干净，没有发现可清理的垃圾"), view);
     title->setAlignment(Qt::AlignCenter);
     Theme::set(title,QStringLiteral("color: #1F1F1F; font-size: 17px; font-weight: 700; background: transparent;"));
     layout->addWidget(title);
 
-    auto *sub = new QLabel(QCoreApplication::translate("CloudClean", "临时文件、缓存与日志都在正常范围内，可点击右上角「重新扫描」再检查一次"), view);
+    auto *sub = new QLabel(idle ? QCoreApplication::translate("CloudClean", "点击开始扫描，检查完成后可自行选择要清理的文件。")
+                                : QCoreApplication::translate("CloudClean", "临时文件、缓存与日志都在正常范围内，可点击右上角「重新扫描」再检查一次"), view);
     sub->setAlignment(Qt::AlignCenter);
     Theme::set(sub,QStringLiteral("color: #8A8A8E; font-size: 13px; background: transparent;"));
     layout->addWidget(sub);
+    if (idle) {
+        auto *start = new QPushButton(QCoreApplication::translate("CloudClean", "开始扫描"), view);
+        start->setObjectName("pillPrimary");
+        start->setCursor(Qt::PointingHandCursor);
+        connect(start, &QPushButton::clicked, this, &CleanPage::startScan);
+        layout->addSpacing(6);
+        layout->addWidget(start, 0, Qt::AlignHCenter);
+    }
 
     layout->addStretch(1);
     return view;
@@ -438,8 +447,10 @@ void CleanPage::setMode(Mode mode)
     } else {
         m_scanBusy->stop();
         m_cleanBusy->stop();
+        m_stack->setCurrentIndex(4);
     }
 
+    m_rescanButton->setVisible(mode != Mode::Idle);
     const bool scanning = (mode == Mode::Scanning);
     m_rescanButton->setEnabled(!scanning && mode != Mode::Cleaning);
     m_rescanButton->setText(scanning ? QCoreApplication::translate("CloudClean", "  扫描中…") : QCoreApplication::translate("CloudClean", "  重新扫描"));
@@ -986,14 +997,13 @@ void CleanPage::onCleanFinished(const CleanReport &report)
 
     MessageDialog::detailed(this, QCoreApplication::translate("CloudClean", "清理完成"), headline, lines.join(QLatin1Char('\n')));
 
-    // 清理后自动重新扫描，树中只保留仍然存在的垃圾文件。
+    // 清理后原快照已失效，等待用户主动启动下一次扫描。
     m_result = CleanScanResult();
     {
         QSignalBlocker blocker(m_tree);
         m_tree->clear();
     }
     setMode(Mode::Idle);
-    startScan();
 }
 
 void CleanPage::updateSummary()
@@ -1009,7 +1019,7 @@ void CleanPage::updateSummary()
         m_captionLabel->setText(QCoreApplication::translate("CloudClean", "正在查找临时文件、缓存与诊断日志"));
     } else if (m_mode == Mode::Idle) {
         m_selectedSizeLabel->setText(QStringLiteral("—"));
-        m_captionLabel->setText(QCoreApplication::translate("CloudClean", "准备扫描…"));
+        m_captionLabel->setText(QCoreApplication::translate("CloudClean", "尚未扫描"));
     } else if (cleaning) {
         m_selectedSizeLabel->setText(Format::bytes(checkedBytes));
         m_captionLabel->setText(QCoreApplication::translate("CloudClean", "正在清理已选的 %1 个文件，请稍候…").arg(Format::count(static_cast<quint64>(checkedFiles))));
