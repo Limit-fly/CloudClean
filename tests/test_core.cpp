@@ -11,7 +11,7 @@
  *  G. 真实硬件采集（WMI / Win32 / CPUID / EDID）
  *  H. 清理历史持久化
  *
- * 控制台只输出 ASCII 的 PASS/FAIL 行；中文明细写入 Markdown 报告文件（UTF-8）。
+ * 控制台保留测试名称；中文明细写入 Markdown 报告文件（UTF-8）。
  */
 #include <QCoreApplication>
 #include <QDateTime>
@@ -60,7 +60,7 @@ static void section(const QString &name)
 {
     g_section = name;
     g_report += QStringLiteral("\n## %1\n\n").arg(name);
-    QTextStream(stdout) << "\n== " << name.toLatin1().constData() << " ==\n";
+    QTextStream(stdout) << "\n== " << name << " ==\n";
 }
 
 static void check(bool ok, const QString &name, const QString &detail = QString())
@@ -70,8 +70,7 @@ static void check(bool ok, const QString &name, const QString &detail = QString(
     } else {
         ++g_fail;
     }
-    // 控制台使用纯 ASCII，避免 Windows 控制台代码页差异
-    QTextStream(stdout) << (ok ? "[PASS] " : "[FAIL] ") << name.toLatin1().constData() << "\n";
+    QTextStream(stdout) << (ok ? "[PASS] " : "[FAIL] ") << name << "\n";
     g_report += QStringLiteral("- %1 **%2**%3\n")
                     .arg(ok ? QStringLiteral("✅") : QStringLiteral("❌"), name,
                          detail.isEmpty() ? QString() : QStringLiteral(" — ") + detail);
@@ -995,8 +994,12 @@ static void testHardwareLive()
                        Format::bytes(info.memory.modules.first().capacityBytes))
                   .arg(info.memory.modules.first().configuredSpeedMhz));
     check(!info.gpus.isEmpty() && !info.gpus.first().name.isEmpty(), QStringLiteral("显卡列表"),
-          QStringLiteral("%1 块：%2").arg(info.gpus.size()).arg(info.gpus.first().name));
-    check(!info.sounds.isEmpty(), QStringLiteral("声卡列表"), QStringLiteral("%1 个").arg(info.sounds.size()));
+          QStringLiteral("%1 块：%2").arg(info.gpus.size()).arg(info.gpus.value(0).name));
+    // 无声卡的托管虚拟机也要核对采集结果，不能直接跳过该测试。
+    bool countKnown=false;
+    const int expected=qEnvironmentVariableIntValue("CLOUDCLEAN_SOUND_COUNT",&countKnown);
+    check(countKnown ? info.sounds.size()==expected : !info.sounds.isEmpty(), QStringLiteral("声卡列表"),
+          QStringLiteral("%1 个").arg(info.sounds.size()));
     check(!info.networks.isEmpty(), QStringLiteral("网卡列表"), QStringLiteral("%1 个").arg(info.networks.size()));
     check(!info.board.manufacturer.isEmpty() && !info.board.product.isEmpty() && !info.board.biosVersion.isEmpty(),
           QStringLiteral("主板与 BIOS"), QStringLiteral("%1 %2 / BIOS %3").arg(info.board.manufacturer, info.board.product, info.board.biosVersion));
@@ -1022,7 +1025,7 @@ static void testHardwareLive()
     }
     check(modesUseAsciiX, QStringLiteral("显示模式文本不含缺字形的乘号（使用 ASCII x）"));
     check(!info.disks.isEmpty() && info.disks.first().sizeBytes > 0, QStringLiteral("物理硬盘列表"),
-          QStringLiteral("%1 块：%2").arg(info.disks.size()).arg(info.disks.first().model));
+          QStringLiteral("%1 块：%2").arg(info.disks.size()).arg(info.disks.value(0).model));
     check(!info.partitions.isEmpty() && !info.partitions.first().letter.isEmpty(), QStringLiteral("逻辑分区列表"),
           QStringLiteral("%1 个分区").arg(info.partitions.size()));
     int mappedPartitions = 0;
@@ -1164,7 +1167,7 @@ int main(int argc, char *argv[])
         }
         QTextStream(stdout) << "[REG] DONE ms=" << ms << " scanned=" << realReg.scannedValues << " invalid=" << realReg.entries.size() << "\n";
         for (const RegistryEntry &e : realReg.entries) {
-            QTextStream(stdout) << "[REG] " << e.categoryId.toLatin1().constData() << " | " << e.name.toLatin1().constData()
+            QTextStream(stdout) << "[REG] " << e.categoryId.toLatin1().constData() << " | " << e.name
                                 << " | " << e.reason.toLatin1().constData() << "\n";
         }
         return 0;

@@ -91,7 +91,7 @@ jobs:
           "Commit $env:GITHUB_SHA · $env:GITHUB_EVENT_NAME · attempt $env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_STEP_SUMMARY
       - name: Preserve diagnostic logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: logs-${{ github.run_id }}-${{ github.run_attempt }}
           path: build/ci/

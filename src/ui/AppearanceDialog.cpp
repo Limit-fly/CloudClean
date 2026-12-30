@@ -85,7 +85,7 @@ public:
         font.setPixelSize(14); font.setBold(true); p.setFont(font);
         p.drawText(content,Qt::AlignLeft|Qt::AlignBottom,text());
         if (isChecked()) {
-            p.setPen(Qt::NoPen); p.setBrush("#FFCF63");
+            p.setPen(Qt::NoPen); p.setBrush(QColor("#FFCF63"));
             p.drawEllipse(QPointF(width()-20,19),10,10);
             p.setPen(QPen(QColor("#202846"),2.1,Qt::SolidLine,Qt::RoundCap));
             p.drawPolyline(QPolygonF{{width()-24.,19},{width()-21.,22},{width()-16.,16}});

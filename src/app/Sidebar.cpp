@@ -47,7 +47,7 @@ protected:
         p.scale(k,k);
         p.rotate(15+55*(1-k));
         p.setPen(Qt::NoPen);
-        p.setBrush("#FFDB83");
+        p.setBrush(QColor("#FFDB83"));
         p.drawEllipse(QRectF(-5,0,10,7));
         p.drawEllipse(QRectF(-7,-4,3.6,4.6));
         p.drawEllipse(QRectF(-2,-7,4,5));

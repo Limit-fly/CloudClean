@@ -103,7 +103,7 @@ static void check(bool ok, const QString &name, const QString &detail = QString(
     } else {
         ++g_fail;
     }
-    QTextStream(stdout) << (ok ? "[PASS] " : "[FAIL] ") << name.toLatin1().constData() << "\n";
+    QTextStream(stdout) << (ok ? "[PASS] " : "[FAIL] ") << name << "\n";
     g_report += QStringLiteral("- %1 **%2**%3\n")
                     .arg(ok ? QStringLiteral("✅") : QStringLiteral("❌"), name,
                          detail.isEmpty() ? QString() : QStringLiteral(" — ") + detail);

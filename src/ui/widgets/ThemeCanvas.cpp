@@ -40,12 +40,12 @@ void cloud(QPainter &p,double x,double y,double r,QColor color,bool face=false)
     path.cubicTo(1.68,-.65,1.94,.48,1.05,.5);
     p.drawPath(path);
     if (face) {
-        p.setBrush("#203A69");
+        p.setBrush(QColor("#203A69"));
         for(int d:{-1,1}) {
             p.drawEllipse(QPointF(d*.44,-.2),.063,.11);
-            p.setBrush("#FFACAD");
+            p.setBrush(QColor("#FFACAD"));
             p.drawEllipse(QPointF(d*.61,.015),.135,.06);
-            p.setBrush("#203A69");
+            p.setBrush(QColor("#203A69"));
         }
         p.setPen(QPen(QColor("#203A69"),.05,Qt::SolidLine,Qt::RoundCap));
         p.setBrush(Qt::NoBrush);
@@ -87,7 +87,7 @@ void sky(QPainter &p,int w,int h,double t,bool mini)
     p.setPen(Qt::NoPen);
     p.setBrush(blue);
     p.drawPolygon(QPolygonF{{-14,-7},{16,-5},{-7,10},{-5,1}});
-    p.setBrush("#71E6EF");
+    p.setBrush(QColor("#71E6EF"));
     p.drawPolygon(QPolygonF{{-5,1},{16,-5},{-7,10}});
     p.restore();
     star(p,-w*.32,s*.24,6+2*std::sin(t*2),QColor("#FFAD37"));
