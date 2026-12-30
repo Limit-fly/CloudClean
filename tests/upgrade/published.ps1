@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Exercise an unmodified, previously published ZIP on a fresh Windows VM only.
+. "$PSScriptRoot/../ci/common.ps1"
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:LAB_ENVIRONMENT -ne 'github-hosted' -or
+    $env:GITHUB_REPOSITORY -ne 'Limit-fly/CloudClean') { throw 'Hosted release lab required' }
+
+$site='https://github.com/Limit-fly/CloudClean/releases/download'
+$lab=Join-Path $env:RUNNER_TEMP ('published-'+[guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $lab | Out-Null
+$latest=Invoke-RestMethod 'https://api.github.com/repos/Limit-fly/CloudClean/releases/latest' -MaximumRetryCount 2 -RetryIntervalSec 4 -TimeoutSec 30
+if ($latest.tag_name -notmatch '^v(\d+\.\d+\.\d+)$') { throw 'No stable target version' }
+$target=$Matches[1]
+if ($env:EXPECTED_TAG -and $latest.tag_name -ne $env:EXPECTED_TAG) { throw 'Latest release differs from event' }
+# Before publishing 1.10.0, the lab can test the same flow from 1.8.0 to 1.9.0.
+$from='1.9.0'
+$digest='79D29FA54A9803E3E95FD8011DEB19CC3A59F9FB6334FA6E4DCD35B63500772D'
+if ($target -eq '1.9.0') {
+    $from='1.8.0'
+    $digest='A5D2E1CA9A459445087AC779A784BA7FADF43569837937C95421452BB8EDF3FF'
+}
+if ([version]$from -ge [version]$target) { throw 'Expected a newer public release' }
+Write-LabLog versions "Official portable ZIP $from -> $target"
+Get-LabDownload original "$site/v$from/CloudClean-$from-win64.zip" "$lab/previous.zip" $digest
+Expand-Archive -LiteralPath "$lab/previous.zip" -DestinationPath "$lab/previous"
+$dir=(Resolve-Path "$lab/previous/CloudClean").Path
+$exe=Join-Path $dir 'CloudClean.exe'
+if ((Get-Item $exe).VersionInfo.FileVersion -ne "$from.0") { throw 'Unexpected original version' }
+$fixture=Join-Path $dir 'user-file.txt'
+Set-Content -LiteralPath $fixture -Value 'preserve this file'
+$prefs=Join-Path $env:APPDATA 'CloudClean\CloudClean'
+if (Test-Path -LiteralPath $prefs) { throw 'Expected a clean application profile' }
+New-Item -ItemType Directory -Path $prefs | Out-Null
+$ini=Join-Path $prefs 'settings.ini'
+Set-Content -LiteralPath $ini -Encoding ascii -Value @('[General]','language=en','[updates]','optIn=true')
+$before=(Get-FileHash $ini).Hash
+$env:QT_ACCESSIBILITY='1'
+$env:QT_FORCE_STDERR_LOGGING='1'
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+
+# Only invoke a button in the exact test process. Never send global keyboard/mouse input.
+function Confirm-TestUpdate([Diagnostics.Process]$Client) {
+    $idFilter=[System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty,[int]$Client.Id)
+    $scope=[System.Windows.Automation.TreeScope]
+    $root=[System.Windows.Automation.AutomationElement]::RootElement
+    $all=[System.Windows.Automation.Condition]::TrueCondition
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    $last=@()
+    while ($clock.Elapsed.TotalSeconds -lt 55) {
+        if ($Client.HasExited) { throw 'Original client exited before consent' }
+        foreach ($win in $root.FindAll($scope::Children,$idFilter)) {
+            $nodes=$win.FindAll($scope::Descendants,$all)
+            $names=@($nodes | ForEach-Object { $_.Current.Name })
+            if ($names.Count) { $last=$names }
+            if ($names -notcontains "New version v$target available" -or $names -notcontains 'Later') { continue }
+            foreach ($node in $nodes) {
+                if ($node.Current.ProcessId -eq $Client.Id -and $node.Current.Name -eq 'Update and restart' -and $node.Current.IsEnabled) {
+                    Write-LabLog prompt "Confirmed target v$target in original v$from PID $($Client.Id)"
+                    $node.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                    return
+                }
+            }
+        }
+        Start-Sleep -Milliseconds 350
+    }
+    throw "Expected prompt not found. Last accessible labels: $($last -join ' | ')"
+}
+
+# The original application needs a visible window for its accessibility provider.
+$client=Start-Process -FilePath $exe -WorkingDirectory $dir -ArgumentList '--open-page','7' -PassThru -RedirectStandardError "$lab/client.log"
+try {
+    Confirm-TestUpdate $client
+    if (!$client.WaitForExit(200000) -or $client.ExitCode -ne 0) { throw 'Old client did not hand off' }
+    for ($i=0; $i -lt 450; $i++) {
+        $stage=Get-ChildItem -LiteralPath $dir -Directory -Filter '.cc-update-*' -Force | Select-Object -First 1
+        if ($stage -and (Test-Path "$($stage.FullName)/error")) { throw (Get-Content "$($stage.FullName)/error") }
+        if ($stage -and (Test-Path "$($stage.FullName)/success")) { break }
+        Start-Sleep -Milliseconds 200
+    }
+    if ($i -eq 450) { throw 'Missing success marker' }
+    $new=Get-Process -Name CloudClean | Where-Object { $_.Path -eq $exe -and $_.Id -ne $client.Id }
+    if (!$new -or (Get-Item $exe).VersionInfo.FileVersion -ne "$target.0") { throw 'Restart version mismatch' }
+    for ($i=0; $i -lt 75 -and (Test-Path $stage.FullName); $i++) { Start-Sleep -Milliseconds 200 }
+    $new.Refresh()
+    if ($new.HasExited -or !$new.Responding -or (Test-Path $stage.FullName)) { throw 'Health or cleanup failure' }
+    if ((Get-FileHash $ini).Hash -ne $before -or (Get-Content $fixture) -ne 'preserve this file') { throw 'Profile or user data changed' }
+    Write-LabLog restart "PASS responsive PID $($new.Id) version=$target cleanup=ok settings=preserved user-file=preserved"
+    # Fetch an independent reference only after the original app has completed its own update.
+    $name="CloudClean-$target-win64.zip"
+    $asset=$latest.assets | Where-Object name -eq $name
+    if ($asset.digest -notmatch '^sha256:([a-fA-F0-9]{64})$') { throw 'Missing target checksum' }
+    Get-LabDownload reference "$site/v$target/$name" "$lab/reference.zip" $Matches[1]
+    Expand-Archive -LiteralPath "$lab/reference.zip" -DestinationPath "$lab/reference"
+    $expected=(Resolve-Path "$lab/reference/CloudClean").Path
+    $files=Get-ChildItem $expected -File -Recurse
+    foreach ($file in $files) {
+        $rel=$file.FullName.Substring($expected.Length+1)
+        if ((Get-FileHash $file.FullName).Hash -ne (Get-FileHash -LiteralPath (Join-Path $dir $rel)).Hash) { throw "Hash mismatch: $rel" }
+    }
+    Write-LabLog payload "PASS $($files.Count) files match the official $target archive"
+    "Verified published v$from to v$target including consent, restart, cleanup and $($files.Count) file hashes." >> $env:GITHUB_STEP_SUMMARY
+    [void]$new.CloseMainWindow()
+} finally {
+    if (Test-Path "$lab/client.log") {
+        Get-Content "$lab/client.log" -Tail 15 | ForEach-Object { Write-LabLog client $_ }
+    }
+}

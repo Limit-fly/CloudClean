@@ -1,0 +1,31 @@
+name: Upgrade a published Windows client
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify the original client, prompt, restart and installed files
+        shell: pwsh
+        env:
+          LAB_ENVIRONMENT: ${{ runner.environment }}
+          EXPECTED_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          . ./tests/ci/common.ps1
+          Invoke-LabScript published ./tests/upgrade/published.ps1
+      - name: Preserve verification evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: published-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/ci/
+          retention-days: 14
