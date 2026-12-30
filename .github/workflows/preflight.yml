@@ -1,0 +1,73 @@
+name: Windows release preflight
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: preflight-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  candidate:
+    runs-on: windows-2022
+    timeout-minutes: 32
+    env:
+      QT_FORCE_STDERR_LOGGING: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/windows-qt
+        id: sdk
+      - name: Compile test host, updater and application
+        shell: pwsh
+        run: |
+          . ./tests/ci/common.ps1
+          Build-LabProject previous tests/upgrade/driver.pro
+          ./scripts/build-updater.ps1
+          Build-LabProject desktop app/app.pro
+      - name: Exercise candidate ZIP, startup and rollback
+        env:
+          LAB_ENVIRONMENT: ${{ runner.environment }}
+        shell: pwsh
+        run: |
+          ./tests/ci/candidate.ps1
+          ./tests/upgrade/run.ps1 | Tee-Object -FilePath build/ci/rollback.log
+      - name: Build and test offline installer in both languages
+        env:
+          LAB_ENVIRONMENT: ${{ runner.environment }}
+        shell: pwsh
+        run: |
+          ./tests/ci/inno.ps1
+          ./scripts/build-installer.ps1 | Tee-Object -FilePath build/ci/compiler.log
+          ./tests/installer/run.ps1 | Tee-Object -FilePath build/ci/installer.log
+      - name: Run core regression suite
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          . ./tests/ci/common.ps1
+          Build-LabProject core tests/tests.pro
+          Invoke-LabCommand core-tests ./bin/core_tests.exe @('--report','build/ci/core.md')
+      - name: Run GUI regression suite in a temporary sandbox
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          . ./tests/ci/common.ps1
+          Build-LabProject gui tests/gui/gui_tests.pro
+          Invoke-LabCommand gui-tests ./bin/gui_tests.exe @('--report','build/ci/gui.md')
+      - name: Record test result
+        if: always()
+        shell: pwsh
+        run: |
+          "### $env:GITHUB_WORKFLOW · ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Commit $env:GITHUB_SHA · $env:GITHUB_EVENT_NAME · attempt $env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_STEP_SUMMARY
+      - name: Preserve diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/ci/
+          if-no-files-found: warn
+          retention-days: 14

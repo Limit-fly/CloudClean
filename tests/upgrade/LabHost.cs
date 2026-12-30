@@ -6,7 +6,7 @@ using System.IO;
 using System.Reflection;
 using System.Threading;
 #if BROKEN
-[assembly: AssemblyFileVersion("1.9.0.0")]
+[assembly: AssemblyFileVersion(LabVersion.Number+".0")]
 #else
 [assembly: AssemblyFileVersion("1.3.99.0")]
 #endif
@@ -23,7 +23,7 @@ class LabHost {
         }
         string stage = Directory.GetDirectories(root,".cc-update-*")[0];
         var p = Process.Start(new ProcessStartInfo(Path.Combine(stage,"CloudClean.Update.exe"),
-            Process.GetCurrentProcess().Id+" "+args[0]+" 1.9.0") { WorkingDirectory=stage,UseShellExecute=false });
+            Process.GetCurrentProcess().Id+" "+args[0]+" "+LabVersion.Number) { WorkingDirectory=stage,UseShellExecute=false });
         File.WriteAllText(Path.Combine(root,"helper.pid"),p.Id.ToString());
         for (int i=0;i<450;i++) {
             if (p.HasExited) return p.ExitCode;

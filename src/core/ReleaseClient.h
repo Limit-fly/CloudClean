@@ -5,6 +5,7 @@
 #include <QCryptographicHash>
 #include <QSaveFile>
 #include <QPointer>
+#include <QTimer>
 
 struct ReleaseAsset {
     QString version, name;
@@ -17,7 +18,10 @@ struct ReleaseAsset {
 class ReleaseClient : public QObject {
     Q_OBJECT
 public:
-    using QObject::QObject;
+    explicit ReleaseClient(QObject *parent=nullptr);
+    // 仅网络瞬态错误重试；返回 0 表示必须立即失败。
+    static int retryDelay(int attempt, int status, QNetworkReply::NetworkError error,
+                          int retryAfter=0, bool limited=false);
     static QString version() { return QStringLiteral("1.9.0"); }
     enum State { Invalid, Current, Available };
     static State parse(const QByteArray &json, const QString &current, ReleaseAsset &asset);
@@ -32,6 +36,12 @@ signals:
     void failed(const QString &message);
 private:
     void request(const QUrl &url, bool package);
+    void startAttempt();
+    void discardDownload();
+    QTimer m_backoff;
+    QUrl m_url;
+    int m_attempt=0;
+    bool m_package=false, m_cancelled=false;
     void consume();
     QNetworkAccessManager m_http;
     QPointer<QNetworkReply> m_reply;

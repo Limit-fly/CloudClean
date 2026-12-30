@@ -1219,6 +1219,20 @@ int main(int argc, char *argv[])
         return 2;
     }
 
+    using Net=QNetworkReply;
+    check(ReleaseClient::retryDelay(1,503,Net::ServiceUnavailableError)==1000
+          && ReleaseClient::retryDelay(2,0,Net::TimeoutError)==3000
+          && ReleaseClient::retryDelay(1,429,Net::UnknownServerError,5)==5000
+          && ReleaseClient::retryDelay(1,403,Net::ContentAccessDenied,0,true)==1000
+          && !ReleaseClient::retryDelay(3,503,Net::ServiceUnavailableError),
+          QStringLiteral("更新请求对网络波动与限流退避，最多三次"));
+    check(!ReleaseClient::retryDelay(1,0,Net::OperationCanceledError)
+          && !ReleaseClient::retryDelay(1,0,Net::SslHandshakeFailedError)
+          && !ReleaseClient::retryDelay(1,403,Net::ContentAccessDenied)
+          && !ReleaseClient::retryDelay(1,404,Net::ContentNotFoundError)
+          && !ReleaseClient::retryDelay(1,200,Net::NoError)
+          && !ReleaseClient::retryDelay(1,429,Net::UnknownServerError,120),
+          QStringLiteral("取消、TLS、权限、内容校验和过长限流不自动重试"));
     testFormatAndConfig(temp.path());
     testSandboxScanAndClean(temp.path());
     testWindowsTools(temp.path());

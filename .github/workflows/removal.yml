@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'tests/integration/**'
+      - '.github/actions/**'
+      - 'tests/ci/common.ps1'
       - '.github/workflows/removal.yml'
       - 'src/core/AppResidue.*'
       - 'src/core/Uninstaller.*'
@@ -21,32 +23,29 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/cache@v5
-        id: toolchain
-        with:
-          path: C:\Qt
-          key: qt-6.8.3-mingw1310-windows-lab-1
-      - name: Install Qt for the test harness
-        if: steps.toolchain.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: |
-          python -m pip install aqtinstall
-          python -m aqt install-qt windows desktop 6.8.3 win64_mingw --archives qtbase -O C:\Qt
-          python -m aqt install-tool windows desktop tools_mingw1310 qt.tools.win64_mingw1310 -O C:\Qt
-          "C:\Qt\Tools\mingw1310_64\bin" >> $env:GITHUB_PATH
-          "C:\Qt\6.8.3\mingw_64\bin" >> $env:GITHUB_PATH
+      - uses: ./.github/actions/windows-qt
+        id: sdk
       - name: Build against production removal code
         shell: pwsh
-        working-directory: tests/integration
         run: |
-          $env:Path="C:\Qt\6.8.3\mingw_64\bin;C:\Qt\Tools\mingw1310_64\bin;"+$env:Path
-          g++ --version
-          qmake integration.pro
-          mingw32-make -j4 release
+          . ./tests/ci/common.ps1
+          Build-LabProject removal tests/integration/integration.pro
       - name: Verify upstream installers and removals
         shell: pwsh
         env:
           LAB_ENVIRONMENT: ${{ runner.environment }}
+        run: ./tests/integration/run.ps1
+      - name: Record test result
+        if: always()
+        shell: pwsh
         run: |
-          $env:Path="C:\Qt\6.8.3\mingw_64\bin;C:\Qt\Tools\mingw1310_64\bin;"+$env:Path
-          ./tests/integration/run.ps1
+          "### $env:GITHUB_WORKFLOW · ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Commit $env:GITHUB_SHA · $env:GITHUB_EVENT_NAME · attempt $env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_STEP_SUMMARY
+      - name: Preserve diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/ci/
+          if-no-files-found: warn
+          retention-days: 14

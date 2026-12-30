@@ -3,6 +3,7 @@
 $ErrorActionPreference = 'Stop'
 $env:QT_FORCE_STDERR_LOGGING = '1'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:LAB_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted runner required' }
+. "$PSScriptRoot/../ci/common.ps1"
 $cases = @(
     @('normal','Flow Launcher','Flow-Launcher/Flow.Launcher/releases/download/v1.19.5/Flow-Launcher-Setup.exe','DDB90B892185B5179AB9DE89A92B703AD998B12E86CEF8A32E71B948E9E7D666','--silent'),
     @('quiet','ScreenToGif','NickeManarin/ScreenToGif/releases/download/2.41.1/ScreenToGif.2.41.1.Setup.x64.msi','BDE8F006F87CB11F0B0C45229FA1809D311F880010DFA7F20A8E54CFDF8989FC','/qn'),
@@ -17,8 +18,7 @@ foreach ($case in $cases) {
         & ./bin/removal_integration.exe $mode --preflight
         if ($LASTEXITCODE) { throw "Preflight failed $LASTEXITCODE" }
         $file = Join-Path $env:RUNNER_TEMP ($asset.Split('/')[-1])
-        Invoke-WebRequest "https://github.com/$asset" -OutFile $file -MaximumRetryCount 2
-        if ((Get-FileHash $file).Hash -ne $digest) { throw 'Installer digest mismatch' }
+        Get-LabDownload $mode "https://github.com/$asset" $file $digest
         if ($mode -eq 'quiet') { $arg = "/i ""$file"" /qn /norestart"; $file = 'msiexec.exe' }
         $p = Start-Process $file -ArgumentList $arg -WindowStyle Hidden -PassThru
         if (!$p.WaitForExit(90000) -or $p.ExitCode -ne 0) { throw "Installer failed $($p.ExitCode)" }

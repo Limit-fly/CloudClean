@@ -5,42 +5,34 @@ on:
     types: [published]
   push:
     branches: [main]
-    paths: ['.github/workflows/verify-update.yml', 'src/core/ReleaseClient.*']
+    paths: ['.github/workflows/verify-update.yml', '.github/actions/**', 'tests/upgrade/**', 'tests/ci/**', 'src/core/ReleaseClient.*', 'src/core/UpdateJob.*', 'src/ui/UpdatePanel.*', 'src/ui/widgets/MessageDialog.*', 'src/ui/widgets/ContextMenus.*', 'updater/**']
 permissions:
   contents: read
 jobs:
   desktop:
     runs-on: windows-2022
-    timeout-minutes: 18
+    timeout-minutes: 22
+    env:
+      QT_FORCE_STDERR_LOGGING: '1'
+      QT_MESSAGE_PATTERN: '[%{time yyyy-MM-ddTHH:mm:ss.zzz} %{type}] %{message}'
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/cache@v5
-        id: toolchain
-        with:
-          path: C:\Qt
-          key: qt-6.8.3-mingw1310-windows-update-2
-      - name: Install Qt for the test harness
-        if: steps.toolchain.outputs.cache-hit != 'true'
+      - uses: ./.github/actions/windows-qt
+        id: sdk
+      - name: Compile previous-version desktop host before checking the network
         shell: pwsh
         run: |
-          python -m pip install aqtinstall
-          python -m aqt install-qt windows desktop 6.8.3 win64_mingw --archives qtbase qtsvg -O C:\Qt
-          python -m aqt install-tool windows desktop tools_mingw1310 qt.tools.win64_mingw1310 -O C:\Qt
-          "C:\Qt\Tools\mingw1310_64\bin" >> $env:GITHUB_PATH
-          "C:\Qt\6.8.3\mingw_64\bin" >> $env:GITHUB_PATH
+          . ./tests/ci/common.ps1
+          Build-LabProject previous tests/upgrade/driver.pro
+          ./scripts/build-updater.ps1
       - name: Check a public release using the production Qt client
         shell: pwsh
-        working-directory: tests
         run: |
-          $env:Path="C:\Qt\6.8.3\mingw_64\bin;C:\Qt\Tools\mingw1310_64\bin;"+$env:Path
-          $env:QT_FORCE_STDERR_LOGGING = '1'
-          qmake tests.pro
-          mingw32-make -j4 release
-          if ($LASTEXITCODE) { throw 'Build failed' }
-          ../bin/core_tests.exe --verify-release
-          if ($LASTEXITCODE) { throw 'Could not verify the public release' }
+          . ./tests/ci/common.ps1
+          Build-LabProject core tests/tests.pro
+          Invoke-LabCommand public-download ./bin/core_tests.exe @('--verify-release')
       - name: Check startup prompt, confirm, install public ZIP and verify restart
         if: github.event_name != 'push' && runner.environment == 'github-hosted'
         working-directory: tests/upgrade
@@ -48,18 +40,18 @@ jobs:
         env:
           LAB_ENVIRONMENT: ${{ runner.environment }}
         run: |
-          $env:Path="C:\Qt\6.8.3\mingw_64\bin;C:\Qt\Tools\mingw1310_64\bin;"+$env:Path
-          $env:QT_FORCE_STDERR_LOGGING='1'
-          qmake driver.pro
-          mingw32-make -j4 release
-          if ($LASTEXITCODE) { throw 'Build failed' }
-          ../../scripts/build-updater.ps1
+          . ../ci/common.ps1
           $dir=(Resolve-Path '../../build/upgrade-client').Path
           Copy-Item ../../bin/CloudClean.Update.exe -Destination $dir
           $exe=Join-Path $dir CloudClean.exe
           $old=Start-Process $exe -WindowStyle Hidden -WorkingDirectory $dir -PassThru -RedirectStandardError "$dir/check.log"
-          if (!$old.WaitForExit(170000)) { throw 'Update prompt timed out' }
-          Get-Content "$dir/check.log"
+          try {
+            if (!$old.WaitForExit(220000)) { throw 'Update prompt timed out' }
+          } finally {
+            if (Test-Path "$dir/check.log") {
+              Get-Content "$dir/check.log" | ForEach-Object { Write-LabLog previous-host $_ }
+            }
+          }
           if ($old.ExitCode) { throw "Update failed before restart ($($old.ExitCode))" }
           for ($i=0;$i -lt 350;$i++) {
             $stage=Get-ChildItem $dir -Directory -Force -Filter '.cc-update-*' | Select-Object -First 1
@@ -82,7 +74,7 @@ jobs:
           # Process caches a window handle. The first query may have happened during startup.
           $new.Refresh()
           if (!$new.Responding -or $new.Path -ne $exe) { throw 'Updated instance unavailable' }
-          "Verified 1.3.99 -> $version and cleanup. PID $($new.Id), window $($new.MainWindowHandle)"
+          Write-LabLog restart "Verified 1.3.99 -> $version and cleanup. PID $($new.Id), window $($new.MainWindowHandle)"
           # Hosted service sessions may not expose the window to CloseMainWindow.
           # Leave process disposal to the ephemeral runner in that case.
           $requested=$new.CloseMainWindow()
@@ -91,3 +83,17 @@ jobs:
           } else {
             Write-Warning "Test teardown deferred to hosted VM disposal. Close request accepted: $requested"
           }
+      - name: Record test result
+        if: always()
+        shell: pwsh
+        run: |
+          "### $env:GITHUB_WORKFLOW · ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Commit $env:GITHUB_SHA · $env:GITHUB_EVENT_NAME · attempt $env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_STEP_SUMMARY
+      - name: Preserve diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/ci/
+          if-no-files-found: warn
+          retention-days: 14

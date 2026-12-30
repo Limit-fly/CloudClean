@@ -60,7 +60,7 @@ int main(int argc, char **argv)
     });
     QObject::connect(job,&UpdateJob::failed,&app,[&](const QString &why) { failed = true; qCritical()<<why; app.exit(5); });
     QObject::connect(job,&UpdateJob::ready,&app,[&] { handedOff = true; qWarning()<<"Handed off"; });
-    QTimer::singleShot(75000,&app,[&]{app.exit(6);});
+    QTimer::singleShot(185000,&app,[&]{app.exit(6);});
     input.start(100);
     panel.show();
     QTimer::singleShot(500,&panel,&UpdatePanel::startup);

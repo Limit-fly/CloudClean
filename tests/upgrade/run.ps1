@@ -2,12 +2,18 @@
 # Execute the actual shipped helper on independent copies. No production install is touched.
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
-$bundle = "$root/dist/CloudClean-1.9.0-win64.zip"
+$version=(Get-Item "$root/bin/CloudClean.exe").VersionInfo.FileVersion -replace '\.0$',''
+if ($version -notmatch '^\d+\.\d+\.\d+$' -or !(Get-Content "$root/src/core/ReleaseClient.h" -Raw).Contains("QStringLiteral(""$version"")")) {
+    throw "Application and online update version mismatch ($version)"
+}
+$bundle = "$root/dist/CloudClean-$version-win64.zip"
 $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $lab = Join-Path $root ("build/upgrade-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $lab | Out-Null
-& $compiler /nologo /target:winexe /platform:x64 "/out:$lab\previous.exe" "$PSScriptRoot\LabHost.cs"
-& $compiler /nologo /target:winexe /platform:x64 /define:BROKEN "/out:$lab\broken.exe" "$PSScriptRoot\LabHost.cs"
+Set-Content -LiteralPath "$lab/Version.cs" -Value "static class LabVersion { public const string Number = ""$version""; }"
+& $compiler /nologo /target:winexe /platform:x64 "/out:$lab\previous.exe" "$lab/Version.cs" "$PSScriptRoot\LabHost.cs"
+if ($LASTEXITCODE) { throw "Previous host build failed" }
+& $compiler /nologo /target:winexe /platform:x64 /define:BROKEN "$lab/Version.cs" "/out:$lab\broken.exe" "$PSScriptRoot\LabHost.cs"
 if ($LASTEXITCODE) { throw 'Host build failed' }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 foreach ($case in 'hash','traversal','locked','crash','success') {
