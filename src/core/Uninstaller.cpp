@@ -156,6 +156,7 @@ QVector<InstalledApp> Uninstaller::inventory(bool sandbox, bool includeProtected
                     if (seen.contains(id)) continue;
                     seen.insert(id);
                     app.displayIcon = key.expanded(L"DisplayIcon");
+                    app.installDate = key.value(L"InstallDate");
                 }
                 app.publisher = key.value(L"Publisher");
                 app.version = key.value(L"DisplayVersion");

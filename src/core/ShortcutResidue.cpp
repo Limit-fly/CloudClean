@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/ShortcutResidue.h"
 #include "core/CleanEngine.h"
+#include "core/RegistryScanner.h"
 #include "core/FileSafety.h"
 #include <QDir>
 #include <windows.h>
@@ -26,7 +27,7 @@ QStringList roots(bool desktop)
 }
 
 // 不调用 Resolve、不启动程序、不搜索丢失的目标。允许读取已卸载程序的断链。
-QString target(const QString &path)
+QString target(const QString &path, QString *icon = nullptr)
 {
     if (!path.endsWith(".lnk",Qt::CaseInsensitive) || !FileSafety::plainPath(path)) return {};
     const HRESULT init = CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
@@ -40,9 +41,13 @@ QString target(const QString &path)
             wchar_t buf[32768] = {};
             if (SUCCEEDED(file->Load(native.c_str(),STGM_READ))
                 && link->GetPath(buf,32768,nullptr,SLGP_RAWPATH) == S_OK) {
-                const auto exe = QDir::fromNativeSeparators(QString::fromWCharArray(buf));
+                const auto raw=QString::fromWCharArray(buf);
+                const auto exe=QDir::fromNativeSeparators(icon ? RegistryScanner::expandEnvironment(raw) : raw);
                 if (exe.mid(1,2) == ":/" && exe.endsWith(".exe",Qt::CaseInsensitive)
                     && QDir::cleanPath(exe) == exe) result = exe;
+                int index=0;
+                if (icon && !result.isEmpty() && link->GetIconLocation(buf,32768,&index)==S_OK && buf[0])
+                    *icon=RegistryScanner::expandEnvironment(QString::fromWCharArray(buf))+","+QString::number(index);
             }
             file->Release();
         }
@@ -51,6 +56,42 @@ QString target(const QString &path)
     if (SUCCEEDED(init)) CoUninitialize();
     return result;
 }
+}
+
+// 列表补全只在后台读一次开始菜单。与残留扫描分开，既不枚举桌面也不生成删除快照。
+QVector<ShortcutResidue::Link> ShortcutResidue::startMenu()
+{
+    QVector<Link> result;
+    auto pending=roots(false);
+    int budget=2048;
+    const HRESULT init=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
+    while (!pending.isEmpty() && budget>0) {
+        const auto dir=pending.takeLast();
+        const auto drive=QDir::toNativeSeparators(dir.left(3));
+        if (GetDriveTypeW(reinterpret_cast<LPCWSTR>(drive.utf16()))!=DRIVE_FIXED
+            || !FileSafety::plainPath(dir)) continue;
+        // Qt 的 NoSymLinks 也会过滤普通 .lnk。直接枚举属性，不跟随快捷方式和目录联接。
+        WIN32_FIND_DATAW data{};
+        const auto pattern=QDir::toNativeSeparators(dir+"/*").toStdWString();
+        HANDLE search=FindFirstFileW(pattern.c_str(),&data);
+        if (search==INVALID_HANDLE_VALUE) continue;
+        do {
+            if (--budget<0) break;
+            if (data.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_OFFLINE)) continue;
+            const auto name=QString::fromWCharArray(data.cFileName);
+            if (name=="." || name=="..") continue;
+            const auto path=dir+"/"+name;
+            if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) pending.append(path);
+            else if (name.endsWith(".lnk",Qt::CaseInsensitive)) {
+                QString icon;
+                const auto exe=target(path,&icon);
+                if (!exe.isEmpty()) result.append({name.chopped(4),exe,icon});
+            }
+        } while (FindNextFileW(search,&data));
+        FindClose(search);
+    }
+    if (SUCCEEDED(init)) CoUninitialize();
+    return result;
 }
 
 QVector<AppFolder> ShortcutResidue::find(const QString &install)

@@ -81,6 +81,12 @@ QSize SceneRaster::target(QSize logical,qreal scale,int limit)
     return (physical*ratio).expandedTo({1,1});
 }
 
+QImage SceneRaster::source(int preset, const QImage &custom)
+{
+    // 高清渲染只读原图，不复用设置面板的小尺寸缩略图。
+    return custom.isNull() ? QImage(QStringLiteral(":/brand/scenes/%1.jpg").arg(preset)) : custom;
+}
+
 QImage SceneRaster::render(const QImage &source,QSize pixels,QSize logical,bool dark)
 {
     if (source.isNull() || pixels.isEmpty() || logical.isEmpty()) return {};

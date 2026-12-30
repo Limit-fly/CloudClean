@@ -2,7 +2,7 @@
 # Execute the actual shipped helper on independent copies. No production install is touched.
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
-$bundle = "$root/dist/CloudClean-1.8.0-win64.zip"
+$bundle = "$root/dist/CloudClean-1.9.0-win64.zip"
 $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $lab = Join-Path $root ("build/upgrade-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $lab | Out-Null

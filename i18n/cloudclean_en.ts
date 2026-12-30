@@ -2641,5 +2641,69 @@ Continue only if you trust this uninstaller.
       <source>仅更改当前可见且可卸载的项目</source>
       <translation>Only affects visible apps available in this mode</translation>
     </message>
+    <message>
+      <source>复制</source>
+      <translation>Copy</translation>
+    </message>
+    <message>
+      <source>剪切</source>
+      <translation>Cut</translation>
+    </message>
+    <message>
+      <source>粘贴</source>
+      <translation>Paste</translation>
+    </message>
+    <message>
+      <source>删除</source>
+      <translation>Delete</translation>
+    </message>
+    <message>
+      <source>撤销</source>
+      <translation>Undo</translation>
+    </message>
+    <message>
+      <source>重做</source>
+      <translation>Redo</translation>
+    </message>
+    <message>
+      <source>安装路径</source>
+      <translation>Install path</translation>
+    </message>
+    <message>
+      <source>打开安装目录</source>
+      <translation>Open install folder</translation>
+    </message>
+    <message>
+      <source>复制安装路径</source>
+      <translation>Copy install path</translation>
+    </message>
+    <message>
+      <source>复制软件名称</source>
+      <translation>Copy app name</translation>
+    </message>
+    <message>
+      <source>无法打开安装目录，请检查路径是否存在。</source>
+      <translation>Could not open the install folder. Check that the path still exists.</translation>
+    </message>
+    <message>
+      <source>未登记</source>
+      <translation>Not recorded</translation>
+    </message>
+    <message>
+      <source>根据程序位置推断</source>
+      <translation>Inferred from the program location</translation>
+    </message>
+    <message>
+      <source>安装时间</source>
+      <translation>Installed on</translation>
+    </message>
+    <message>
+      <source>安装程序登记的日期，可能是最近一次更新或修复日期。</source>
+      <translation>Date recorded by the installer. It may reflect the latest update or repair.</translation>
+    </message>
+    <message>
+      <source>正在保存…</source>
+      <translation>Saving…</translation>
+    </message>
   </context>
 </TS>

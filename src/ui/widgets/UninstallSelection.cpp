@@ -84,7 +84,7 @@ public:
         if (state.isValid())
             m_icons[state.toInt() == Qt::Checked].paint(painter, area.left(), area.center().y()-8, boxSize, boxSize);
         const QRect target(area.left()+26, area.center().y()-9, 20, 20);
-        const auto icon = m_loader->request(index.data(UninstallIcons::SourceRole).toString());
+        const auto icon = m_loader->request(index.data(UninstallIcons::SourceRole).toStringList());
         if (icon.isNull()) drawInitial(painter, target, opt.text.isEmpty() ? QStringLiteral("?") : opt.text);
         else {
             painter->setRenderHint(QPainter::SmoothPixmapTransform);

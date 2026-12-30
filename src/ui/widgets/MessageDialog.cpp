@@ -1,3 +1,4 @@
+#include "ui/widgets/ContextMenus.h"
 #include "app/Theme.h"
 #include "ui/widgets/MessageDialog.h"
 
@@ -45,7 +46,7 @@ MessageDialog::MessageDialog(QWidget *parent, const QString &title, const QStrin
         auto *label = new QLabel(text, card);
         label->setWordWrap(true);
         label->setTextFormat(Qt::PlainText);
-        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        ContextMenus::attach(label);
         Theme::set(label,style + QStringLiteral(" background: transparent;"));
         label->setMaximumWidth(480);
         layout->addWidget(label);

@@ -4,6 +4,11 @@
 #include "ui/DiskUsageView.h"
 #include "ui/RemovalDialog.h"
 #include "core/AppResidue.h"
+#include "ui/widgets/ContextMenus.h"
+#include <QApplication>
+#include <QClipboard>
+#include <QMenu>
+#include <QLineEdit>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QTabWidget>
@@ -148,6 +153,7 @@ LargeFilesPage::LargeFilesPage(const AppConfig &config, QWidget *parent)
     });
     bar->addWidget(new QLabel(QCoreApplication::translate("CloudClean", "至少")));
     m_threshold = new QSpinBox;
+    ContextMenus::attach(m_threshold->findChild<QLineEdit *>());
     m_threshold->setRange(1, 1048576);
     m_threshold->setValue(100);
     m_threshold->setSuffix(" MB");
@@ -291,14 +297,22 @@ UninstallPage::UninstallPage(const AppConfig &config, QWidget *parent)
     connect(m_invert, &QPushButton::clicked, this, [this] { selectVisible(Selection::Invert); });
     connect(m_clear, &QPushButton::clicked, this, [this] { selectVisible(Selection::Clear); });
     m_table = table(this, m_summary, {QCoreApplication::translate("CloudClean", "软件名称"), QCoreApplication::translate("CloudClean", "版本"), QCoreApplication::translate("CloudClean", "发布者"),
-                                    QCoreApplication::translate("CloudClean", "估计大小"), QCoreApplication::translate("CloudClean", "范围")}, actions);
+                                    QCoreApplication::translate("CloudClean", "估计大小"), QCoreApplication::translate("CloudClean", "范围"),
+                                    QCoreApplication::translate("CloudClean", "安装时间"), QCoreApplication::translate("CloudClean", "安装路径")}, actions);
     m_table->setObjectName("uninstallTable");
     setupUninstallSelection(m_table);
     m_table->header()->setSortIndicator(0, Qt::AscendingOrder);
-    m_table->setColumnWidth(0, 300);
-    m_table->setColumnWidth(1, 120);
-    m_table->setColumnWidth(2, 190);
-    m_table->setColumnWidth(3, 112);
+    m_table->setColumnWidth(0, 246);
+    m_table->setColumnWidth(1, 96);
+    m_table->setColumnWidth(2, 135);
+    m_table->setColumnWidth(3, 92);
+    m_table->setColumnWidth(4, 86);
+    m_table->setColumnWidth(5, 114);
+    m_table->setColumnWidth(6, 206);
+    m_table->headerItem()->setToolTip(5,QCoreApplication::translate("CloudClean","安装程序登记的日期，可能是最近一次更新或修复日期。"));
+    m_table->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_table,&QWidget::customContextMenuRequested,this,&UninstallPage::showContextMenu);
+    connect(&m_details,&QFutureWatcherBase::finished,this,&UninstallPage::loadDetails);
     m_start->setEnabled(false);
     m_refresh->setEnabled(!m_sandbox);
     connect(m_mode, &QComboBox::currentIndexChanged, this, [this](int mode) {
@@ -338,6 +352,7 @@ void UninstallPage::refresh()
         m_summary->setText(QCoreApplication::translate("CloudClean", "沙盒模式不读取或卸载本机软件"));
         return;
     }
+    m_waitingDetails=false;
     m_running = true;
     setSelectionActions(0, 0);
     m_mode->setEnabled(false);
@@ -361,17 +376,16 @@ void UninstallPage::display()
     rows.reserve(m_apps.size());
     for (int i = 0; i < m_apps.size(); ++i) {
         const auto &app = m_apps.at(i);
+        const auto date=InstallDetails::date(app.installDate);
         auto *row = new SizeRow(nullptr, {app.name, app.version, app.publisher, {},
-                                  app.user ? QCoreApplication::translate("CloudClean", "当前用户") : QCoreApplication::translate("CloudClean", "所有用户")}, 3, app.bytes);
+            app.user ? QCoreApplication::translate("CloudClean", "当前用户") : QCoreApplication::translate("CloudClean", "所有用户"),
+            date.isValid() ? date.toString(Qt::ISODate) : QStringLiteral("—"),
+            app.location.isEmpty() ? QStringLiteral("—") : QDir::toNativeSeparators(app.location)}, 3, app.bytes);
         row->setData(0, Qt::UserRole, i);
         const auto normal = Uninstaller::commandFor(app, false);
         const auto quiet = Uninstaller::commandFor(app, true);
-        auto source = app.displayIcon;
-        if (source.isEmpty()) {
-            if (app.windowsInstaller) source = "msi:" + app.key;
-            else source = normal.valid() ? normal.program : quiet.program;
-        }
-        row->setData(0, UninstallIcons::SourceRole, source);
+        row->setData(0, UninstallIcons::SourceRole, QStringList{app.displayIcon});
+        row->setData(6, Qt::UserRole, app.location);
         // 缓存仅供展示，执行时 Session 仍重新核验命令及注册记录。
         row->setData(0, ModesRole, (normal.valid() ? 1 : 0) | (quiet.valid() ? 2 : 0)
                      | (app.windowsInstaller ? 0 : 4));
@@ -387,6 +401,61 @@ void UninstallPage::display()
     if (!m_filter.isEmpty()) filterRows(m_table, m_filter);
     applyMode();
     m_table->setUpdatesEnabled(true);
+    // 首屏就绪后再合并 MSI、开始菜单和程序目录信息，后台不访问列表对象。
+    m_waitingDetails=true;
+    m_details.setFuture(QtConcurrent::run(InstallDetails::collect,m_apps));
+}
+
+void UninstallPage::loadDetails()
+{
+    if (!m_waitingDetails || m_running || !m_details.isFinished()) return;
+    m_waitingDetails=false;
+    const auto details=m_details.result();
+    if (details.size()!=m_apps.size()) return;
+    const QSignalBlocker blocker(m_table);
+    m_table->setUpdatesEnabled(false);
+    m_table->setSortingEnabled(false);
+    for (int i=0; i<m_table->topLevelItemCount(); ++i) {
+        auto *row=m_table->topLevelItem(i);
+        const auto &info=details.at(row->data(0,Qt::UserRole).toInt());
+        row->setData(0,UninstallIcons::SourceRole,info.icons);
+        if (info.installed.isValid()) row->setText(5,info.installed.toString(Qt::ISODate));
+        row->setToolTip(5,info.installed.isValid() ? row->text(5) : QCoreApplication::translate("CloudClean","未登记"));
+        if (!info.folder.isEmpty()) {
+            row->setText(6,QDir::toNativeSeparators(info.folder));
+            row->setData(6,Qt::UserRole,info.folder);
+            auto hint=row->text(6).toHtmlEscaped();
+            if (info.inferred) hint+="\n"+QCoreApplication::translate("CloudClean","根据程序位置推断");
+            row->setToolTip(6,hint);
+        }
+    }
+    m_table->setSortingEnabled(true);
+    filter(m_filter);
+    m_table->setUpdatesEnabled(true);
+}
+
+void UninstallPage::showContextMenu(const QPoint &position)
+{
+    auto *row=m_table->itemAt(position);
+    if (!row || m_running) return;
+    // 菜单打开后排序或刷新可能改变行号，操作仅持有当次点击的值。
+    const auto folder=row->data(6,Qt::UserRole).toString();
+    const auto name=row->text(0);
+    auto *menu=ContextMenus::create(m_table);
+    const auto title=QCoreApplication::translate("CloudClean","打开安装目录");
+    auto *open=menu->addAction(Theme::icon("folder",16,Theme::kPrimary),title);
+    open->setEnabled(!m_sandbox && InstallDetails::canOpen(folder));
+    connect(open,&QAction::triggered,this,[this,folder,title] {
+        if (m_sandbox || m_running) return;
+        if (!InstallDetails::canOpen(folder) || !QDesktopServices::openUrl(QUrl::fromLocalFile(folder)))
+            MessageDialog::info(this,title,QCoreApplication::translate("CloudClean","无法打开安装目录，请检查路径是否存在。"));
+    });
+    auto *copy=menu->addAction(QCoreApplication::translate("CloudClean","复制安装路径"));
+    copy->setEnabled(!folder.isEmpty());
+    connect(copy,&QAction::triggered,this,[folder]{ QApplication::clipboard()->setText(QDir::toNativeSeparators(folder)); });
+    auto *copyName=menu->addAction(QCoreApplication::translate("CloudClean","复制软件名称"));
+    connect(copyName,&QAction::triggered,this,[name]{ QApplication::clipboard()->setText(name); });
+    menu->popup(m_table->viewport()->mapToGlobal(position));
 }
 
 void UninstallPage::applyMode()

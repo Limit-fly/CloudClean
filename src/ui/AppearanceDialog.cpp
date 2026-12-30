@@ -2,7 +2,9 @@
 #include "ui/AppearanceDialog.h"
 #include "ui/SceneControls.h"
 #include "ui/widgets/MessageDialog.h"
-#include <QSettings>
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
+#include <optional>
 #include "app/Theme.h"
 #include "ui/widgets/ThemeCanvas.h"
 #include <QButtonGroup>
@@ -228,7 +230,7 @@ AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QD
         o.dark=dark->isChecked();
         o.motion=motion->isChecked();
         m_tabs[o.dark][i>=Theme::traditionalCount]=o;
-        Theme::apply(o);
+        Theme::preview(this,o);
         syncUi();
     };
     connect(group,&QButtonGroup::idClicked,this,[=](int id){ select(id,false); });
@@ -238,7 +240,7 @@ AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QD
         auto next=m_tabs[old.dark][tab];
         next.motion=motion->isChecked();
         next.scene=old.scene;
-        Theme::apply(next);
+        Theme::preview(this,next);
         syncUi();
     });
     connect(reset,&QPushButton::clicked,this,[=]{ select(group->checkedId(),true); });
@@ -247,23 +249,24 @@ AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QD
         m_tabs[!checked][Theme::dynamic()]=m_modes[!checked];
         auto o=m_modes[checked];
         o.motion=motion->isChecked();
-        Theme::apply(o);
+        Theme::preview(this,o);
         syncUi();
     });
-    connect(motion,&QCheckBox::toggled,this,[controls](bool enabled) {
-        auto o=Theme::current(); o.motion=enabled; Theme::apply(o); controls->sync();
+    connect(motion,&QCheckBox::toggled,this,[this,controls](bool enabled) {
+        auto o=Theme::current(); o.motion=enabled; Theme::preview(this,o); controls->sync();
     });
     connect(radius,&QSlider::valueChanged,this,[=](int r) {
-        auto o=Theme::current(); o.radius=r; Theme::apply(o); sync();
+        auto o=Theme::current(); o.radius=r; Theme::preview(this,o); sync();
     });
     for (auto *button : {accent,header}) connect(button,&QPushButton::clicked,this,[=] {
         auto o=Theme::current();
         auto &field = button == header ? o.header : o.accent;
         const auto picked = QColorDialog::getColor(field.isValid()?field:Theme::swatch(o.preset,button==header),this,button->text());
-        if (picked.isValid()) { field=picked; Theme::apply(o); sync(); }
+        if (picked.isValid()) { field=picked; Theme::preview(this,o); sync(); }
     });
     // 关闭窗口或取消时还原完整配色，只有明确点击应用才保存。
     connect(cancel,&QPushButton::clicked,this,&QDialog::reject);
+    m_save=save;
     connect(save,&QPushButton::clicked,this,&AppearanceDialog::accept);
     m_settings=settings;
     m_original[0]=m_modes[0].scene.storedName;
@@ -271,27 +274,48 @@ AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QD
     connect(this,&QDialog::rejected,this,[=]{ Theme::apply(initial); });
 }
 
+void AppearanceDialog::reject()
+{
+    if (!m_saving) QDialog::reject();
+}
+
 void AppearanceDialog::accept()
 {
-    const auto active=Theme::current();
-    m_modes[active.dark]=active;
-    // 先将两种模式的新图写到独立文件，再切换配置。任何一步失败都保留旧图。
-    auto day=m_modes[0], night=m_modes[1];
-    const auto warn=[this] {
-        MessageDialog::info(this,windowTitle(),QCoreApplication::translate("CloudClean",
-            "无法保存主题，请检查配置目录的写入权限和磁盘空间。"));
-    };
-    if (!day.scene.stage(m_settings) || !night.scene.stage(m_settings)) {
-        if (m_modes[0].scene.storedName.isEmpty()) SceneStyle::discard(m_settings,day.scene.storedName);
-        warn();
-        return;
-    }
-    Theme::storeProfile(m_settings,active.dark ? day : night);
-    Theme::save(m_settings,active.dark ? night : day);
-    QSettings saved(m_settings,QSettings::IniFormat);
-    saved.sync();
-    if (saved.status()!=QSettings::NoError) { warn(); return; }
-    for (const auto &old:m_original)
-        if (old!=day.scene.storedName && old!=night.scene.storedName) SceneStyle::discard(m_settings,old);
-    QDialog::accept();
+    if (m_saving) return;
+    m_saving=true;
+    setEnabled(false);
+    m_save->setText(QCoreApplication::translate("CloudClean","正在保存…"));
+    const auto current=Theme::current();
+    const auto alternate=m_modes[!current.dark];
+    using Saved=std::optional<Theme::Options>;
+    auto *job=new QFutureWatcher<Saved>(this);
+    connect(job,&QFutureWatcherBase::finished,this,[this,job] {
+        const auto saved=job->result();
+        job->deleteLater();
+        m_saving=false;
+        if (!saved) {
+            setEnabled(true);
+            m_save->setText(QCoreApplication::translate("CloudClean","应用主题"));
+            MessageDialog::info(this,windowTitle(),QCoreApplication::translate("CloudClean",
+                "无法保存主题，请检查配置目录的写入权限和磁盘空间。"));
+            return;
+        }
+        // 图片写入成功后关闭预览，整个程序只在最终确认时换肤一次。
+        hide();
+        Theme::apply(*saved);
+        QDialog::accept();
+    });
+    // 图像编码和配置落盘均在后台。仅在配置提交后删除不再使用的副本。
+    job->setFuture(QtConcurrent::run([selected=current, other=alternate, file=m_settings,
+                                      oldDay=m_original[0],oldNight=m_original[1]]() mutable -> Saved {
+        const bool newImage=selected.scene.storedName.isEmpty();
+        if (!selected.scene.stage(file) || !other.scene.stage(file)) {
+            if (newImage) SceneStyle::discard(file,selected.scene.storedName);
+            return {};
+        }
+        if (!Theme::writeProfiles(file,selected,other)) return {};
+        for (const auto &old:{oldDay,oldNight})
+            if (old!=selected.scene.storedName && old!=other.scene.storedName) SceneStyle::discard(file,old);
+        return selected;
+    }));
 }

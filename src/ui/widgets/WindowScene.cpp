@@ -78,7 +78,12 @@ bool WindowScene::event(QEvent *e)
         else m_settle.stop();
         update();
     }
-    if (changed || e->type()==QEvent::Show) sync();
+    if (property=="sceneMotion") {
+        m_effects={};
+        m_next={};
+        update();
+    }
+    if (changed || property=="sceneMotion" || e->type()==QEvent::Show) sync();
     if (e->type()==QEvent::Hide) m_timer.stop();
     return QWidget::event(e);
 }
@@ -87,12 +92,13 @@ void WindowScene::rebuild()
 {
     if (m_render.isRunning() || !Theme::dynamic() || !isVisible() || size().isEmpty()) return;
     const auto opts=Theme::current();
-    const auto image=opts.scene.picture.isNull() ? ThemeCanvas::background(opts.preset).toImage()
-                                                  : opts.scene.picture;
     const auto pixels=SceneRaster::target(size(),devicePixelRatioF(),opts.scene.limit);
     m_pending=m_request;
     // 只向工作线程传值，不访问 QWidget、QPixmap 或可变的主题全局状态。
-    m_render.setFuture(QtConcurrent::run(SceneRaster::render,image,pixels,size(),opts.dark));
+    m_render.setFuture(QtConcurrent::run([opts,pixels,logical=size()] {
+        const auto image=SceneRaster::source(opts.preset,opts.scene.picture);
+        return SceneRaster::render(image,pixels,logical,opts.dark);
+    }));
 }
 
 void WindowScene::tick()
@@ -136,10 +142,9 @@ void WindowScene::paintEvent(QPaintEvent *)
     if (m_backdrop.isNull()) {
         // 首次显示或更换插画时先画小缓存，后台完成后无缝切换到物理分辨率。
         const auto opts=Theme::current();
-        const auto image=opts.scene.picture.isNull() ? ThemeCanvas::background(opts.preset).toImage()
-                                                      : opts.scene.picture;
+        const auto image=ThemeCanvas::background(opts.preset).toImage();
         if (image.isNull()) return;
-        m_backdrop=QPixmap::fromImage(SceneRaster::render(image,size().scaled(800,540,Qt::KeepAspectRatio),
+        m_backdrop=QPixmap::fromImage(SceneRaster::render(image,size().scaled(image.size(),Qt::KeepAspectRatio),
                                                           size(),opts.dark));
     }
     QPainter p(this);

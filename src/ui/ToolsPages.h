@@ -3,6 +3,7 @@
 #include "core/AppConfig.h"
 #include "core/LargeFiles.h"
 #include "core/Uninstaller.h"
+#include "ui/InstallDetails.h"
 #include <QFutureWatcher>
 #include <QWidget>
 
@@ -51,12 +52,16 @@ private:
     void next();
     enum class Selection { All, Invert, Clear };
     enum { ModesRole = Qt::UserRole + 2 };
+    void showContextMenu(const QPoint &position);
+    void loadDetails();
     void applyMode();
     void selectVisible(Selection selection);
     void setSelectionActions(int available, int checked);
     void updateSelection();
     QVector<InstalledApp> m_apps, m_queue;
     QFutureWatcher<QVector<InstalledApp>> m_worker;
+    QFutureWatcher<QVector<InstallDetails>> m_details;
+    bool m_waitingDetails = false;
     Uninstaller::Session m_session;
     QString m_filter, m_outcome, m_backupRoot;
     QComboBox *m_mode;

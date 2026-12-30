@@ -12,7 +12,7 @@ class UninstallIcons final : public QObject {
 public:
     enum { SourceRole = Qt::UserRole + 1 };
     explicit UninstallIcons(QTreeWidget *view);
-    QPixmap request(const QString &source);
+    QPixmap request(const QStringList &sources);
     static QImage extract(QString source);
 
 private:

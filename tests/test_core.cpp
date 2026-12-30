@@ -607,6 +607,7 @@ static void testRemoval(const QString &tempRoot)
     const auto exe = "\"" + QDir::toNativeSeparators(QCoreApplication::applicationFilePath()) + "\"";
     regSetString(path,"DisplayName",name);
     regSetString(path,"DisplayIcon",exe + ",-7");
+    regSetString(path,"InstallDate","20240229");
     regSetString(path,"UninstallString",exe + " --mock-normal");
     regSetString(path,"QuietUninstallString",exe + " --mock-quiet");
     regSetString(path,"InstallLocation",data.path());
@@ -618,6 +619,7 @@ static void testRemoval(const QString &tempRoot)
         if (app.user && app.key == name && app.name == name && app.command == exe + " --mock-normal"
             && app.quietCommand == exe + " --mock-quiet") item = app;
     check(!item.key.isEmpty(),QStringLiteral("枚举独立模拟卸载记录"));
+    check(item.installDate=="20240229",QStringLiteral("读取登记的安装日期"));
     check(item.displayIcon == exe + ",-7",QStringLiteral("保留带引号的图标路径和资源编号"));
     if (!item.key.isEmpty()) {
         Uninstaller::Session session(false);

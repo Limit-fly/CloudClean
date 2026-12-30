@@ -4,6 +4,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmapCache>
+#include <QImageReader>
 #include <QEvent>
 #include <QApplication>
 #include <cmath>
@@ -208,12 +209,11 @@ QPixmap ThemeCanvas::background(int id)
     }
     const auto path=QStringLiteral(":/brand/scenes/%1.jpg").arg(id);
     if (!QPixmapCache::find(path,&result)) {
-        const QPixmap original(path);
-        if (!original.isNull()) {
-            // 大图保持原始像素，缩略图由预设按钮单独解码。
-            result=original;
-            QPixmapCache::insert(path,result);
-        }
+        // 动画每帧仅用小预览。整窗高清图由 WindowScene 在线程池内解码。
+        QImageReader reader(path);
+        reader.setScaledSize(reader.size().scaled(896,560,Qt::KeepAspectRatio));
+        result=QPixmap::fromImage(reader.read());
+        if (!result.isNull()) QPixmapCache::insert(path,result);
     }
     return result;
 }
@@ -289,8 +289,10 @@ void ThemeCanvas::celebrate()
 
 bool ThemeCanvas::event(QEvent *e)
 {
-    if (e->type()==QEvent::DynamicPropertyChange
-        && static_cast<QDynamicPropertyChangeEvent *>(e)->propertyName()=="sceneState") sync();
+    if (e->type()==QEvent::DynamicPropertyChange) {
+        const auto name=static_cast<QDynamicPropertyChangeEvent *>(e)->propertyName();
+        if (name=="sceneState" || name=="sceneMotion") sync();
+    }
     if(e->type()==QEvent::Show) {
         if (Theme::current().motion) m_timer.start();
     }

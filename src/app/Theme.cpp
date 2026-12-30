@@ -29,7 +29,8 @@ constexpr Style presets[] = {
     {"#704CAA","#231B4B","#52458E","#FAF7FD","#F0E9FC",16}
 };
 static_assert(sizeof(presets)/sizeof(Style)==Theme::presetCount);
-Theme::Options active;
+Theme::Options active, applied;
+bool initialized = false;
 const Style &preset() { return presets[active.preset]; }
 QColor mix(const QColor &a, const QColor &b, int percent)
 {
@@ -156,8 +157,9 @@ QColor Theme::ink(const QColor &base)
 void Theme::set(QWidget *widget,const QString &source)
 {
     widget->setProperty("themeSource",source);
-    widget->setProperty("themeCard",source.contains("%SURFACE%") ||
-        source.startsWith("QFrame#") || source.startsWith("QTreeWidget{"));
+    widget->setProperty("themeCard",source.contains("%SURFACE%") || source.startsWith("QFrame#summaryCard")
+        || ((source.startsWith("QFrame#") || source.startsWith("QTreeWidget{"))
+            && source.contains("background: #FFFFFF;")));
     widget->setStyleSheet(mapped(source));
 }
 // 图标按绘制时的主题取色，保留原有树节点和选择状态。
@@ -189,12 +191,88 @@ void Theme::labelIcon(QLabel *label,const QString &name,int size,const QColor &b
     label->setProperty("themeTint",base);
     label->setPixmap(IconProvider::pixmap(name,size,ink(base)));
 }
+namespace {
+bool sameStyle(const Theme::Options &a, const Theme::Options &b)
+{
+    return a.dark==b.dark && a.preset==b.preset && a.radius==b.radius
+        && a.accent==b.accent && a.header==b.header;
+}
+
+void updateCanvas(QWidget *w)
+{
+    w->setProperty("sceneState",active.preset*2+int(active.dark));
+    w->setProperty("sceneMotion",active.motion);
+    w->setProperty("scenePicture",active.scene.picture.cacheKey());
+    w->setProperty("sceneLimit",active.scene.limit);
+    w->update();
+}
+
+void refreshStyle(QWidget *w)
+{
+    const auto source=w->property("themeSource");
+    if (!source.isValid()) return;
+    const auto sheet=mapped(source.toString());
+    if (sheet!=w->styleSheet()) w->setStyleSheet(sheet);
+}
+
+void normalize(Theme::Options options)
+{
+    options.scene.normalize();
+    options.preset=qBound(0,options.preset,Theme::presetCount-1);
+    options.radius=qBound(-1,options.radius,16);
+    active=options;
+}
+}
+
+// 预览只更新设置窗口和主窗口的背景图层。保留主窗口原配色，避免预览一次就
+// 重设整个 QApplication 的样式，触发所有隐藏页面的字体、布局和图标重算。
+void Theme::preview(QWidget *picker,const Options &options)
+{
+    const auto previous=active;
+    normalize(options);
+    const bool colors=!sameStyle(active,previous);
+    if (colors && picker) {
+        const auto sheet=styleSheet();
+        if (picker->styleSheet()!=sheet) picker->setStyleSheet(sheet);
+        for (auto *w:picker->findChildren<QWidget *>()) refreshStyle(w);
+    }
+    if (!colors && active.motion==previous.motion && active.scene.card==previous.scene.card
+        && active.scene.picture.cacheKey()==previous.scene.picture.cacheKey()
+        && active.scene.limit==previous.scene.limit && active.scene.background==previous.scene.background
+        && active.scene.speed==previous.scene.speed) return;
+    for (auto *w:QApplication::allWidgets()) {
+        if (w->property("themeCanvas").toBool()) updateCanvas(w);
+        if (w->property("themeCard").toBool() && (w->isVisible() || w->objectName()=="treeCard")
+            && (active.scene.card!=previous.scene.card ||
+                (previous.preset>=traditionalCount)!=dynamic())) {
+            // 预览时只改变主窗口卡片的透明度，保留与已应用文字匹配的深浅模式。
+            const auto draft=active;
+            active=applied;
+            active.preset=draft.preset;
+            active.scene.card=draft.scene.card;
+            const auto sheet=mapped(w->property("themeSource").toString());
+            active=draft;
+            if (sheet!=w->styleSheet()) w->setStyleSheet(sheet);
+        }
+    }
+}
+
 void Theme::apply(const Options &options)
 {
-    active=options;
-    active.scene.normalize();
-    active.preset=qBound(0,active.preset,presetCount-1);
-    active.radius=qBound(-1,active.radius,16);
+    const auto previous=active;
+    normalize(options);
+    const bool styles=!initialized || !sameStyle(applied,active);
+    const bool cards=active.scene.card!=previous.scene.card || active.scene.card!=applied.scene.card
+        || (previous.preset>=traditionalCount)!=dynamic() || !sameStyle(previous,active);
+    initialized=true;
+    applied=active;
+    if (!styles) {
+        for (auto *w:QApplication::allWidgets()) {
+            if (w->property("themeCanvas").toBool()) updateCanvas(w);
+            if (cards && w->property("themeCard").toBool()) refreshStyle(w);
+        }
+        return;
+    }
     QPalette pal = qApp->style()->standardPalette();
     pal.setColor(QPalette::Window,canvas());
     pal.setColor(QPalette::Base,paper());
@@ -204,21 +282,17 @@ void Theme::apply(const Options &options)
     pal.setColor(QPalette::Text,text());
     pal.setColor(QPalette::Highlight,action());
     pal.setColor(QPalette::HighlightedText,Qt::white);
-    qApp->setPalette(pal);
-    qApp->setStyleSheet(styleSheet());
+    if (pal!=qApp->palette()) qApp->setPalette(pal);
+    const auto sheet=styleSheet();
+    if (sheet!=qApp->styleSheet()) qApp->setStyleSheet(sheet);
     for (auto *w: QApplication::allWidgets()) {
-        const auto source = w->property("themeSource");
-        if (source.isValid()) w->setStyleSheet(mapped(source.toString()));
+        refreshStyle(w);
         if (auto *nav=qobject_cast<QPushButton *>(w); nav && nav->property("navIcon").isValid())
             nav->setIcon(IconProvider::dualIcon(nav->property("navIcon").toString(),18,color("#5A5A5F"),active.preset==0 ? QColor(Qt::white) : primary()));
         if (auto *label=qobject_cast<QLabel *>(w); label && label->property("themeGlyph").isValid())
             label->setPixmap(IconProvider::pixmap(label->property("themeGlyph").toString(),
                 label->property("themeSize").toInt(),ink(label->property("themeTint").value<QColor>())));
-        if (w->property("themeCanvas").toBool()) {
-            w->setProperty("sceneState",active.preset*4+int(active.motion)*2+int(active.dark));
-            w->setProperty("scenePicture",active.scene.picture.cacheKey());
-            w->setProperty("sceneLimit",active.scene.limit);
-        }
+        if (w->property("themeCanvas").toBool()) updateCanvas(w);
         if (w->property("themeGap").toBool()) w->setVisible(active.preset!=0);
         if (w->objectName()=="summaryCard" && w->property("illustrated").toBool())
             w->setFixedHeight(dynamic() ? 100 : (active.preset==0 ? 102 : 86));
@@ -229,17 +303,9 @@ void Theme::apply(const Options &options)
 void Theme::previewScene(SceneStyle scene)
 {
     scene.normalize();
-    const bool cards=scene.card!=active.scene.card;
-    active.scene=scene;
-    for (auto *w:QApplication::allWidgets()) {
-        if (w->property("themeCanvas").toBool()) {
-            w->setProperty("scenePicture",scene.picture.cacheKey());
-            w->setProperty("sceneLimit",scene.limit);
-            w->update();
-        }
-        if (cards && w->property("themeCard").toBool())
-            w->setStyleSheet(mapped(w->property("themeSource").toString()));
-    }
+    auto options=current();
+    options.scene=scene;
+    preview(nullptr,options);
 }
 // 每种模式单独保存配色。旧版共用的配置只迁移到原来选中的模式。
 Theme::Options Theme::profile(const QString &file,bool dark)
@@ -268,22 +334,41 @@ void Theme::load(const QString &file)
 {
     apply(profile(file,QSettings(file,QSettings::IniFormat).value("theme/dark",false).toBool()));
 }
-void Theme::storeProfile(const QString &file,const Options &o)
+static void writeProfile(QSettings &p,const Theme::Options &o)
 {
-    QSettings p(file,QSettings::IniFormat);
     p.beginGroup(o.dark ? "theme/night" : "theme/day");
     p.setValue("preset",o.preset);
     p.setValue("accent",o.accent.isValid()?o.accent.name():QString());
     p.setValue("header",o.header.isValid()?o.header.name():QString());
     p.setValue("radius",o.radius);
     o.scene.write(p);
+    p.endGroup();
 }
+
+void Theme::storeProfile(const QString &file,const Options &o)
+{
+    QSettings p(file,QSettings::IniFormat);
+    writeProfile(p,o);
+}
+
+// 保存两个草稿只提交一次配置文件。此路径只处理值对象，可在工作线程执行。
+bool Theme::writeProfiles(const QString &file,const Options &selected,const Options &other)
+{
+    QSettings p(file,QSettings::IniFormat);
+    p.setValue("theme/dark",selected.dark);
+    p.setValue("theme/motion",selected.motion);
+    writeProfile(p,selected);
+    writeProfile(p,other);
+    p.sync();
+    return p.status()==QSettings::NoError;
+}
+
 void Theme::save(const QString &file,const Options &o)
 {
     QSettings p(file,QSettings::IniFormat);
     p.setValue("theme/dark",o.dark);
     p.setValue("theme/motion",o.motion);
-    storeProfile(file,o);
+    writeProfile(p,o);
     apply(o);
 }
 
@@ -306,7 +391,7 @@ QMainWindow, QWidget#rootWindow {
     background: %CANVAS%;
 }
 QWidget#pageRoot {
-    background: %CANVAS%;
+    background: transparent;
 }
 QToolTip {
     background: %BUTTON%;

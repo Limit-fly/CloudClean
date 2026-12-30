@@ -63,6 +63,12 @@ static quint64 cpuTime()
 #include "ui/CleanPage.h"
 #include "ui/ToolsPages.h"
 #include "ui/widgets/UninstallIcons.h"
+#include "ui/widgets/ContextMenus.h"
+#include <QMenu>
+#include <QDesktopServices>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QUrl>
 #include "app/IconProvider.h"
 #include <QSpinBox>
 #include <QComboBox>
@@ -222,6 +228,104 @@ private:
     QSet<QDialog *> m_handled;
 };
 
+// 接管测试进程的 file: 请求，核对实际发给资源管理器的 URL，不打开外部窗口。
+class FolderReceiver : public QObject {
+    Q_OBJECT
+public:
+    QUrl opened;
+public slots:
+    void accept(const QUrl &url) { opened=url; }
+};
+
+static QMenu *showMenu(QWidget *control,const QPoint &pos)
+{
+    control->customContextMenuRequested(pos);
+    QTest::qWait(60);
+    return qobject_cast<QMenu *>(QApplication::activePopupWidget());
+}
+
+static void testTextMenus(QWidget *window,bool english,bool capture)
+{
+    QLabel label("192.0.2.1  192.0.2.2",window);
+    label.setTextFormat(Qt::PlainText);
+    ContextMenus::attach(&label);
+    label.move(320,240);
+    label.adjustSize();
+    label.show();
+    label.setSelection(0,9);
+    auto *menu=showMenu(&label,QPoint(0,label.height()));
+    check(menu && menu->actions().size()==2
+          && menu->actions().first()->text().startsWith(english?"Copy":"复制")
+          && menu->actions().last()->text().startsWith(english?"Select all":"全选")
+          && menu->actions().first()->isEnabled(),QStringLiteral("可选文字右键菜单跟随应用语言和选区"));
+    if (menu) {
+        if (capture) menu->grab().save(Theme::current().dark?"build/menu-dark.png":"build/menu-light.png");
+        menu->actions().last()->trigger();
+        menu->close();
+        check(label.selectedText()==label.text(),QStringLiteral("右键全选保留完整文本"));
+    }
+    auto *search=window->findChild<QLineEdit *>("searchEdit");
+    menu=search ? showMenu(search,QPoint(5,5)) : nullptr;
+    check(menu && menu->actions().first()->text().startsWith(english?"Undo":"撤销"),
+          QStringLiteral("搜索框编辑菜单使用当前语言"));
+    if (menu) menu->close();
+    QPlainTextEdit details(window);
+    details.setReadOnly(true);
+    ContextMenus::attach(&details);
+    details.setPlainText("demo");
+    menu=showMenu(&details,{2,2});
+    check(menu && !menu->actions().first()->isEnabled() && menu->actions().last()->isEnabled(),
+          QStringLiteral("只读明细无选区时禁用复制"));
+    if (menu) menu->close();
+}
+
+static void testInstallDetails()
+{
+    QTemporaryDir dir;
+    if (!dir.isValid()) { check(false,"fixture"); return; }
+    const auto exe=dir.filePath("Sample.exe");
+    QFile::copy(QCoreApplication::applicationFilePath(),exe);
+    InstalledApp app;
+    app.name="Sample 1.2 (x64)";
+    app.location=dir.path();
+    app.displayIcon=dir.filePath("missing.ico");
+    app.installDate="20240229";
+    auto info=InstallDetails::resolve(app,{});
+    check(info.icons.value(1)==exe && !info.inferred && info.installed==QDate(2024,2,29)
+          && !InstallDetails::date("20230229").isValid() && !InstallDetails::date("02/03/2023").isValid(),
+          QStringLiteral("安装目录按软件名定位主程序，严格解析安装日期"));
+    app.location.clear();
+    const auto icon=dir.filePath("sample.ico");
+    info=InstallDetails::resolve(app,{{"Sample",exe,icon}});
+    check(info.icons.contains(icon) && info.icons.contains(exe) && info.inferred
+          && info.folder==dir.path() && app.location.isEmpty(),
+          QStringLiteral("快捷方式图标与目标目录仅用于展示，不修改卸载记录"));
+    check(InstallDetails::resolve(app,{{"Sample","//server/remote.exe",{}}}).folder.isEmpty()
+          && !InstallDetails::canOpen(exe) && !InstallDetails::canOpen("//server/share")
+          && !InstallDetails::canOpen(dir.filePath("missing")),
+          QStringLiteral("拒绝远程、文件及不存在的安装目录"));
+    AppConfig config;
+    UninstallPage page(config); // 不调用 ensureLoaded，不读取系统软件。
+    auto *table=page.findChild<QTreeWidget *>("uninstallTable");
+    auto *row=new QTreeWidgetItem(table,{"Sample"});
+    row->setData(6,Qt::UserRole,dir.path());
+    row->setCheckState(0,Qt::Unchecked);
+    page.resize(1000,580);
+    page.show();
+    QTest::qWait(100);
+    FolderReceiver receiver;
+    QDesktopServices::setUrlHandler("file",&receiver,"accept");
+    auto *menu=showMenu(table,table->visualItemRect(row).center());
+    if (menu) {
+        menu->actions().first()->trigger();
+        menu->close();
+    }
+    QDesktopServices::unsetUrlHandler("file");
+    check(receiver.opened.toLocalFile()==dir.path() && row->checkState(0)==Qt::Unchecked,
+          QStringLiteral("右键打开安装目录发送对应本地 URL 且不勾选行"));
+    page.close();
+}
+
 // 沙盒只注入测试行，所有操作都走真实视图和委托，不枚举或运行本机卸载程序。
 static void testUninstallRows(UninstallPage *page,bool capture)
 {
@@ -248,6 +352,10 @@ static void testUninstallRows(UninstallPage *page,bool capture)
           && UninstallIcons::extract("C:/missing.ico").isNull(),
           QStringLiteral("本地图标支持空格、引号、逗号和编号，拒绝远程、相对和无效路径"));
     blocked->setDisabled(true);
+    for (auto *item:{one,two,three}) {
+        item->setText(5,"2026-06-18");
+        item->setText(6,"C:\\Apps\\"+item->text(0));
+    }
     const auto initial=Theme::current();
     auto opts=initial;
     opts.preset=7;
@@ -255,6 +363,12 @@ static void testUninstallRows(UninstallPage *page,bool capture)
     opts.motion=false;
     Theme::apply(opts);
     QTest::qWait(250);
+    testTextMenus(page->window(),false,capture);
+    auto *menu=showMenu(table,table->visualItemRect(one).center());
+    check(menu && menu->actions().first()->text()=="打开安装目录" && !menu->actions().first()->isEnabled()
+          && table->headerItem()->text(5)=="安装时间" && table->headerItem()->text(6)=="安装路径",
+          QStringLiteral("卸载列表展示安装信息并禁用未知目录操作"));
+    if (menu) menu->close();
     const auto pos=[&](QTreeWidgetItem *item,int column) {
         return QPoint(table->columnViewportPosition(column)+table->columnWidth(column)/2,
                       table->visualItemRect(item).center().y());
@@ -441,6 +555,9 @@ int main(int argc, char *argv[])
         check(!QSettings(configFile,QSettings::IniFormat).value("updates/optIn",true).toBool(),QStringLiteral("关闭启动检查并保存"));
         findButtonByPrefix(&window,"  垃圾清理")->click();
     }
+    const auto waitSaved=[](AppearanceDialog &dialog) {
+        check(waitFor([&]{ return dialog.result()==QDialog::Accepted; },10000),QStringLiteral("后台保存主题后应用并关闭"));
+    };
     // 先验证出厂状态，再用真实对话框切换主题，不重建页面。
     check(Theme::current().preset==0 && !Theme::current().dark,QStringLiteral("默认浅色 A"));
     {
@@ -471,7 +588,7 @@ int main(int argc, char *argv[])
               && SceneRaster::target({3840,2160},1,1440)==QSize(2560,1440)
               && SceneRaster::target({3840,2160},1,1080)==QSize(1920,1080),
               QStringLiteral("按实际像素适配 100%、150%、200% 显示缩放和清晰度上限"));
-        const auto art=ThemeCanvas::background(4).toImage();
+        const auto art=SceneRaster::source(4);
         check(art.width()==1983 && art.height()==793,QStringLiteral("整窗渲染保留内置插画原始像素"));
         {
             QElapsedTimer rasterTimer;
@@ -511,9 +628,10 @@ int main(int argc, char *argv[])
             const auto picture=preview->grab().toImage();
             bg->setValue(32);
             const auto faded=preview->grab().toImage();
-            auto *treeCard=window.findChild<QFrame *>("treeCard");
+            auto *treeCard=cleanPage->findChild<QFrame *>("treeCard");
             const auto style=treeCard->styleSheet();
             card->setValue(13);
+            qInfo()<<"Preview checks"<<(picture!=faded)<<(faded!=preview->grab().toImage())<<(treeCard->styleSheet()!=style);
             check(picture!=faded && faded!=preview->grab().toImage() && treeCard->styleSheet()!=style,
                   QStringLiteral("背景和卡片滑块分别实时预览，未应用也能看到变化"));
             motion->click();
@@ -532,7 +650,7 @@ int main(int argc, char *argv[])
                 dialog.reject();
                 check(Theme::current().preset==initial.preset && Theme::current().scene.picture.isNull() &&
                     QDir(tmp.path()).entryList({"scene-*.png"}).isEmpty(),QStringLiteral("取消预览恢复原主题且不留下副本"));
-            } else dialog.accept();
+            } else { dialog.accept(); waitSaved(dialog); }
         }
         QFile::rename(photo,tmp.filePath("moved.png"));
         Theme::load(file);
@@ -543,6 +661,7 @@ int main(int argc, char *argv[])
             AppearanceDialog dialog(file,&window);
             findButtonByPrefix(&dialog,"使用内置背景")->click();
             dialog.accept();
+            waitSaved(dialog);
         }
         check(Theme::profile(file,false).scene.picture.isNull() && QFileInfo::exists(tmp.filePath("moved.png"))
               && !QFileInfo::exists(tmp.filePath(saved.storedName)),QStringLiteral("恢复内置背景，仅移除应用副本"));
@@ -688,6 +807,7 @@ int main(int argc, char *argv[])
         dialog.findChild<QCheckBox *>("darkMode")->click();
         dialog.findChild<QPushButton *>("preset2")->click();
         dialog.accept();
+        waitSaved(dialog);
         Theme::load(configFile);
         check(Theme::current().preset==2 && !Theme::current().motion &&
               Theme::profile(configFile,false).preset==8,QStringLiteral("两种模式预设与动效开关持久化"));
@@ -707,6 +827,7 @@ int main(int argc, char *argv[])
         if (qEnvironmentVariableIsSet("CLOUDCLEAN_CAPTURE_TESTS") && i==0)
             dialog.grab().save("build/appearance.png");
         findButtonByPrefix(&dialog,"应用主题")->click();
+        waitSaved(dialog);
         QTest::qWait(120);
         if (capture) {
             constexpr quint64 gb = 1ULL<<30;
@@ -1169,6 +1290,8 @@ int main(int argc, char *argv[])
               && !findButtonByPrefix(apps, "卸载所选")->isEnabled(), QStringLiteral("沙盒不允许卸载本机应用"));
         findButtonByPrefix(&window, "  软件卸载")->click();
         testUninstallRows(apps,capture);
+        testInstallDetails();
+        window.activateWindow();
         findButtonByPrefix(&window, "  大文件查找")->click();
         large->findChild<QSpinBox *>()->setValue(1);
         findButtonByPrefix(large, "开始扫描")->click();
@@ -1235,6 +1358,10 @@ int main(int argc, char *argv[])
                   && dialog.findChild<QComboBox *>("sceneQuality")->itemText(0)=="Auto (up to 4K)"
                   && Theme::presetName(7)=="Moonlit Dash",QStringLiteral("动态和传统主题标签英文切换"));
         }
+        testTextMenus(&window,true,capture);
+        auto *englishTable=window.findChild<QTreeWidget *>("uninstallTable");
+        check(englishTable && englishTable->headerItem()->text(5)=="Installed on"
+              && englishTable->headerItem()->text(6)=="Install path",QStringLiteral("卸载安装信息列英文切换"));
         auto *englishModes = window.findChild<QComboBox *>("uninstallMode");
         check(englishModes && englishModes->itemText(1) == "Quiet uninstall"
               && window.findChild<QTabWidget *>("diskTabs")->tabText(1) == "Disk usage and treemap"
@@ -1285,3 +1412,5 @@ int main(int argc, char *argv[])
     QTextStream(stdout) << "\nTOTAL PASS=" << g_pass << " FAIL=" << g_fail << "\n";
     return g_fail == 0 ? 0 : 1;
 }
+
+#include "test_gui.moc"

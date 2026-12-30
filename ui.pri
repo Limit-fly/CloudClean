@@ -1,7 +1,11 @@
 # 界面层源码清单（不含 main.cpp）：桌面程序 app.pro 与 GUI 自动化测试 gui_tests.pro 共用。
 
 QT += concurrent
+HEADERS += $$PWD/src/ui/widgets/ContextMenus.h
+SOURCES += $$PWD/src/ui/widgets/ContextMenus.cpp
 win32:LIBS += -lmsi
+HEADERS += $$PWD/src/ui/InstallDetails.h
+SOURCES += $$PWD/src/ui/InstallDetails.cpp
 HEADERS += $$PWD/src/ui/widgets/SceneRaster.h
 SOURCES += $$PWD/src/ui/widgets/SceneRaster.cpp
 HEADERS += $$PWD/src/ui/SceneControls.h

@@ -82,10 +82,17 @@ UninstallIcons::UninstallIcons(QTreeWidget *view) : QObject(view)
     });
 }
 
-QPixmap UninstallIcons::request(const QString &source)
+QPixmap UninstallIcons::request(const QStringList &sources)
 {
+    // 空图也缓存：登记图标失效后才尝试快捷方式、主程序和卸载器。
+    QString source;
+    for (const auto &candidate : sources) {
+        if (candidate.isEmpty()) continue;
+        auto *icon=m_icons.object(candidate);
+        if (!icon) { source=candidate; break; }
+        if (!icon->isNull()) return *icon;
+    }
     if (source.isEmpty()) return {};
-    if (auto *icon = m_icons.object(source)) return *icon;
     if (m_pending.contains(source) || m_active.contains(source)) return {};
     // 只收集 paint 实际用到的路径。快速滚动时限制排队长度，优先最近的视口。
     if (m_pending.size() >= 64) m_pending.removeFirst();

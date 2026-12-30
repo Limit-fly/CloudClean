@@ -1,3 +1,4 @@
+#include "ui/widgets/ContextMenus.h"
 #include <QCoreApplication>
 #include "ui/HardwareDetailWidget.h"
 
@@ -35,7 +36,7 @@ QLabel *makeValueLabel(const QString &text, QWidget *parent)
     auto *label = new QLabel(text, parent);
     label->setWordWrap(true);
     label->setTextFormat(Qt::PlainText);
-    label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    ContextMenus::attach(label);
     // 水平策略设为 Ignored：长路径 / 硬件 ID 不会把布局撑宽，而是在列宽内自动换行。
     label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     Theme::set(label,QStringLiteral("color: #26262A; font-size: 13px; background: transparent;"));
@@ -370,7 +371,7 @@ QWidget *HardwareDetailWidget::buildInfoCard(const InfoCard &card, QWidget *pare
         auto *value = new QLabel(pair.second, rowFrame);
         value->setWordWrap(true);
         value->setTextFormat(Qt::PlainText);
-        value->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        ContextMenus::attach(value);
         value->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         Theme::set(value,QStringLiteral("color: #26262A; font-size: 13px;"));
         rowLayout->addWidget(key);

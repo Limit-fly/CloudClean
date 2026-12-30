@@ -181,6 +181,11 @@ void HardwarePage::onTabChanged(int index)
         m_pendingTab = index; // 检测尚未完成：只记住选择，加载完成后切换
         return;
     }
+    // 只在首次查看时生成详情控件，避免换肤时处理大量从未打开的硬件字段。
+    if (index >= TabCpu && !m_builtTabs.contains(index)) {
+        m_details.at(index - TabCpu)->setDetail(HardwareContent::buildDetail(static_cast<HardwareTab>(index), m_info));
+        m_builtTabs.insert(index);
+    }
     m_currentTab = index;
     m_contentStack->setCurrentIndex(index);
     m_stack->setCurrentIndex(1);
@@ -200,9 +205,7 @@ void HardwarePage::onHardwareFinished(const HardwareInfo &info)
 
     // 概览与各详情页共用同一份 HardwareInfo，只是展示模板不同。
     m_overview->setInfo(info, m_elapsedMs);
-    for (int tab = TabCpu; tab < TabCount; ++tab) {
-        m_details.at(tab - TabCpu)->setDetail(HardwareContent::buildDetail(static_cast<HardwareTab>(tab), info));
-    }
+    m_builtTabs.clear();
 
     // 回到加载期间选择的子标签（重新检测时保持当前标签）。
     const int target = qBound(0, m_pendingTab, static_cast<int>(TabCount) - 1);
@@ -210,9 +213,7 @@ void HardwarePage::onHardwareFinished(const HardwareInfo &info)
         QSignalBlocker blocker(m_tabs);
         m_tabs->setCurrentIndex(target);
     }
-    m_currentTab = target;
-    m_contentStack->setCurrentIndex(target);
-    m_stack->setCurrentIndex(1);
+    onTabChanged(target);
 
     m_statusLabel->setText(QCoreApplication::translate("CloudClean", "检测完成 · 用时 %1 秒 · 检测于 %2")
                                .arg(m_elapsedMs / 1000.0, 0, 'f', 1)

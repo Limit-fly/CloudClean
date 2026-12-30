@@ -5,6 +5,7 @@
 #include <QElapsedTimer>
 #include <QVector>
 #include <QWidget>
+#include <QSet>
 
 class BusyIndicator;
 class HardwareDetailWidget;
@@ -56,5 +57,6 @@ private:
     QStackedWidget *m_contentStack = nullptr; ///< 0 概览 / 1..9 详情
     BusyIndicator *m_loadingBusy = nullptr;
     HardwareOverviewWidget *m_overview = nullptr;
+    QSet<int> m_builtTabs;
     QVector<HardwareDetailWidget *> m_details; ///< 下标 0 对应 TabCpu
 };

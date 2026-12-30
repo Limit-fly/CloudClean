@@ -1,3 +1,4 @@
+#include "ui/widgets/ContextMenus.h"
 #include "app/Theme.h"
 #include <QCoreApplication>
 #include "ui/RemovalDialog.h"
@@ -34,6 +35,7 @@ RemovalDialog::RemovalDialog(const InstalledApp &app, bool force, const QString 
     box->addWidget(m_tree,3);
     m_detail = new QPlainTextEdit;
     m_detail->setReadOnly(true);
+    ContextMenus::attach(m_detail);
     m_detail->setPlaceholderText(QCoreApplication::translate("CloudClean", "选择一行查看路径和文件清单"));
     box->addWidget(m_detail,2);
     auto *buttons = new QHBoxLayout;

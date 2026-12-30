@@ -9,6 +9,7 @@ struct InstalledApp {
     quint64 bytes = 0;
     bool user = false;
     int view = 0;
+    QString installDate; // 展示字段，不参与卸载及残留归属判定
 };
 struct UninstallCommand {
     QString program, arguments;

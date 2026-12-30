@@ -1,3 +1,4 @@
+#include "ui/widgets/ContextMenus.h"
 #include <QCoreApplication>
 #include "app/TitleBar.h"
 
@@ -88,6 +89,7 @@ TitleBar::TitleBar(QWidget *parent)
 
     // ---------------- 搜索框 ----------------
     m_searchEdit = new QLineEdit(this);
+    ContextMenus::attach(m_searchEdit);
     m_searchEdit->setObjectName(QStringLiteral("searchEdit"));
     m_searchEdit->setPlaceholderText(QCoreApplication::translate("CloudClean", "搜索文件、软件或注册表项"));
     m_searchEdit->setFixedSize(360, 34);
