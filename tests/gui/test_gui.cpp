@@ -220,6 +220,78 @@ private:
     QSet<QDialog *> m_handled;
 };
 
+// 沙盒只注入测试行，所有操作都走真实视图和委托，不枚举或运行本机卸载程序。
+static void testUninstallRows(UninstallPage *page,bool capture)
+{
+    auto *table=page->findChild<QTreeWidget *>("uninstallTable");
+    auto *view=table->viewport();
+    auto *one=new QTreeWidgetItem(table,{"7-Zip","24.08","Igor Pavlov","5 MB","所有用户"});
+    auto *two=new QTreeWidgetItem(table,{"Notepad++","8.7","Notepad++ Team","18 MB","当前用户"});
+    auto *three=new QTreeWidgetItem(table,{"ShareX","17.0","ShareX Team","83 MB","当前用户"});
+    auto *blocked=new QTreeWidgetItem(table,{"系统管理的应用","1.0","Windows","—","所有用户"});
+    for (auto *item:{one,two,three}) item->setCheckState(0,Qt::Unchecked);
+    blocked->setDisabled(true);
+    const auto initial=Theme::current();
+    auto opts=initial;
+    opts.preset=7;
+    opts.dark=true;
+    opts.motion=false;
+    Theme::apply(opts);
+    QTest::qWait(250);
+    const auto pos=[&](QTreeWidgetItem *item,int column) {
+        return QPoint(table->columnViewportPosition(column)+table->columnWidth(column)/2,
+                      table->visualItemRect(item).center().y());
+    };
+    bool all=true;
+    for (int c=0;c<table->columnCount();++c) {
+        QTest::mouseClick(view,Qt::LeftButton,{},pos(one,c));
+        all &= one->checkState(0)==Qt::Checked;
+        QTest::mouseClick(view,Qt::LeftButton,{},pos(one,c));
+        all &= one->checkState(0)==Qt::Unchecked;
+    }
+    check(all,QStringLiteral("卸载列表任意列单击勾选，再次单击取消"));
+    const auto point=view->mapTo(view->window(),pos(one,0));
+    QTest::mouseDClick(view->window()->windowHandle(),Qt::LeftButton,{},point);
+    check(one->checkState(0)==Qt::Unchecked,QStringLiteral("快速双击也能勾选后取消"));
+    QTest::mouseDClick(view->window()->windowHandle(),Qt::RightButton,{},point);
+    check(one->checkState(0)==Qt::Unchecked,QStringLiteral("右键双击不勾选"));
+    one->setCheckState(0,Qt::Unchecked);
+    const auto box=QPoint(15,pos(one,0).y());
+    QTest::mouseClick(view,Qt::LeftButton,{},box);
+    check(one->checkState(0)==Qt::Checked,QStringLiteral("点击复选框只切换一次"));
+    QTest::mouseClick(view,Qt::LeftButton,{},pos(three,2));
+    QTest::mouseClick(view,Qt::RightButton,{},pos(two,0));
+    QTest::mouseClick(view,Qt::LeftButton,{},pos(blocked,1));
+    QTest::mouseClick(view,Qt::LeftButton,{},QPoint(40,view->height()-5));
+    check(one->checkState(0)==Qt::Checked && three->checkState(0)==Qt::Checked
+          && two->checkState(0)==Qt::Unchecked && !blocked->data(0,Qt::CheckStateRole).isValid(),
+          QStringLiteral("独立多选，右键、空白区和不可用行不会改变勾选"));
+    if (capture) {
+        const QRect sample(0,0,table->width(),table->visualItemRect(blocked).bottom()+view->y()+5);
+        table->grab(sample).save("build/uninstall-dark.png");
+        opts.preset=0;
+        opts.dark=false;
+        Theme::apply(opts);
+        QTest::qWait(100);
+        table->grab(sample).save("build/uninstall-light.png");
+    }
+    table->setCurrentItem(three,2);
+    QTest::keyClick(table,Qt::Key_Space);
+    check(three->checkState(0)==Qt::Unchecked && one->checkState(0)==Qt::Checked,
+          QStringLiteral("键盘空格键可以切换当前行"));
+    table->setEnabled(false);
+    QTest::mouseClick(view,Qt::LeftButton,{},pos(one,0));
+    check(one->checkState(0)==Qt::Checked,QStringLiteral("卸载列表禁用期间不切换勾选"));
+    table->setEnabled(true);
+    page->filter("Notepad");
+    QTest::mouseClick(view,Qt::LeftButton,{},pos(two,1));
+    check(one->isHidden() && one->checkState(0)==Qt::Checked && two->checkState(0)==Qt::Checked,
+          QStringLiteral("筛选后按实际可见行切换，保留其他行勾选"));
+    page->filter("");
+    table->clear();
+    Theme::apply(initial);
+}
+
 int main(int argc, char *argv[])
 {
     if (qEnvironmentVariableIsSet("CLOUDCLEAN_CAPTURE_TESTS")) qputenv("USERNAME","CloudClean");
@@ -1041,6 +1113,8 @@ int main(int argc, char *argv[])
         apps->ensureLoaded();
         check(apps->findChild<QTreeWidget *>()->topLevelItemCount() == 0
               && !findButtonByPrefix(apps, "卸载所选")->isEnabled(), QStringLiteral("沙盒不允许卸载本机应用"));
+        findButtonByPrefix(&window, "  软件卸载")->click();
+        testUninstallRows(apps,capture);
         findButtonByPrefix(&window, "  大文件查找")->click();
         large->findChild<QSpinBox *>()->setValue(1);
         findButtonByPrefix(large, "开始扫描")->click();

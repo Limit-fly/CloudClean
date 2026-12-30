@@ -2078,8 +2078,8 @@ Action  %4</translation>
       <translation>File unavailable. Scan again.</translation>
     </message>
     <message>
-      <source>勾选桌面软件，逐个确认并运行其卸载程序。系统组件和更新不列出，灰色条目请使用 Windows 设置。</source>
-      <translation>Review each desktop app before running its uninstaller. Use Windows Settings for unavailable entries.</translation>
+      <source>点击任意列勾选软件，再次点击取消。卸载前将逐项确认。系统组件和更新不列出，灰色条目请使用 Windows 设置。</source>
+      <translation>Click any column to check or uncheck an app. Confirm each uninstall separately. Use Windows Settings for unavailable entries.</translation>
     </message>
     <message>
       <source>已安装的应用</source>

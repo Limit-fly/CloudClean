@@ -25,6 +25,8 @@ SOURCES += $$PWD/src/ui/DiskUsageView.cpp
 CONFIG += lrelease embed_translations
 TRANSLATIONS += $$PWD/i18n/cloudclean_en.ts
 
+HEADERS += $$PWD/src/ui/widgets/UninstallSelection.h
+SOURCES += $$PWD/src/ui/widgets/UninstallSelection.cpp
 HEADERS += $$PWD/src/ui/ToolsPages.h
 SOURCES += $$PWD/src/ui/ToolsPages.cpp
 

@@ -9,6 +9,7 @@
 #include <QTabWidget>
 #include "core/Format.h"
 #include "ui/widgets/MessageDialog.h"
+#include "ui/widgets/UninstallSelection.h"
 #include <QtConcurrent/QtConcurrentRun>
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -246,7 +247,7 @@ UninstallPage::UninstallPage(const AppConfig &config, QWidget *parent)
     : QWidget(parent), m_session(config.sandbox), m_sandbox(config.sandbox)
 {
     auto *bar = header(this, QCoreApplication::translate("CloudClean", "软件卸载"),
-        QCoreApplication::translate("CloudClean", "勾选桌面软件，逐个确认并运行其卸载程序。系统组件和更新不列出，灰色条目请使用 Windows 设置。"));
+        QCoreApplication::translate("CloudClean", "点击任意列勾选软件，再次点击取消。卸载前将逐项确认。系统组件和更新不列出，灰色条目请使用 Windows 设置。"));
     m_backupRoot = config.backupRoot;
     auto *settings = button(bar, QCoreApplication::translate("CloudClean", "已安装的应用"));
     settings->setEnabled(!m_sandbox);
@@ -267,6 +268,7 @@ UninstallPage::UninstallPage(const AppConfig &config, QWidget *parent)
     m_table = table(this, m_summary, {QCoreApplication::translate("CloudClean", "软件名称"), QCoreApplication::translate("CloudClean", "版本"), QCoreApplication::translate("CloudClean", "发布者"),
                                     QCoreApplication::translate("CloudClean", "估计大小"), QCoreApplication::translate("CloudClean", "范围")});
     m_table->setObjectName("uninstallTable");
+    setupUninstallSelection(m_table);
     m_table->setColumnWidth(0, 300);
     m_table->setColumnWidth(1, 120);
     m_table->setColumnWidth(2, 190);
@@ -359,7 +361,7 @@ void UninstallPage::updateSelection()
     m_queue.clear();
     for (int i = 0; i < m_table->topLevelItemCount(); ++i) {
         auto *row = m_table->topLevelItem(i);
-        if (!row->isHidden() && row->checkState(0) == Qt::Checked)
+        if (!row->isHidden() && !row->isDisabled() && row->checkState(0) == Qt::Checked)
             m_queue.append(m_apps.at(row->data(0, Qt::UserRole).toInt()));
     }
     m_summary->setText(m_outcome + QCoreApplication::translate("CloudClean", "共 %1 个软件 · 已选 %2 个可见项目").arg(m_apps.size()).arg(m_queue.size()));
