@@ -9,6 +9,8 @@ Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理
 
 项目源代码按 [GNU GPL 3.0](LICENSE)（SPDX: GPL-3.0-only）发布。请从 [GitHub Releases](https://github.com/Limit-fly/CloudClean/releases) 获取发布包。仓库不包含本机扫描结果、私有测试数据和生成的二进制文件。
 
+[Code signing policy · 签名策略与配置](docs/code-signing.md) · [GitHub 签名与发布流程](https://github.com/Limit-fly/CloudClean/actions/workflows/signed-release.yml)。v1.10.1 及此前版本未签名，正式签名需获得 SignPath Foundation 批准。默认运行仅在隔离环境中演练。
+
 ## v1.10.1 统一闪电图标
 
 <img src="assets/cloudclean.png" width="96" alt="云净清理闪电电脑图标">
@@ -323,7 +325,7 @@ CloudClean/
 
 1. 查看待发布提交的 [Windows release preflight](https://github.com/Limit-fly/CloudClean/actions/workflows/preflight.yml)。每次推送 main、提交拉取请求或手动触发时，在 Windows 虚拟机上构建桌面程序、旧版测试客户端和更新器，运行核心及 GUI 回归测试。网络恢复用本地回环服务模拟 503、断流、超时、退避取消和错误摘要。
 2. 同一轮检查用该提交生成临时 ZIP，验证摘要错误、路径越界、文件占用、启动崩溃和成功重启。安装测试覆盖中英文安装、覆盖安装、独立启动、卸载和用户文件保留。CI 使用 Qt 6.8.3 做兼容性验证，临时包不对外分发。正式发布仍需用 Qt 6.12.0 的发布脚本生成含许可文件的便携包和安装包。
-3. 更新相关代码变更会触发 [Verify public update](https://github.com/Limit-fly/CloudClean/actions/workflows/verify-update.yml)，验证当前已公开版本的下载与摘要。手动运行或正式发布还会模拟旧客户端完成提示、确认、下载、安装、重启与清理。[正式客户端升级验证](https://github.com/Limit-fly/CloudClean/actions/workflows/published-upgrade.yml) 还会在临时 Windows 虚拟机中启动原版 v1.10.0，确认更新后核对新版进程、配置保留、临时文件清理及发布包文件摘要。发布前应核对同一提交的各项检查结果，流程不会自动创建或拦截手动发布。
+3. 更新相关代码变更会触发 [Verify public update](https://github.com/Limit-fly/CloudClean/actions/workflows/verify-update.yml)，验证当前已公开版本的下载与摘要。手动运行或正式发布还会模拟旧客户端完成提示、确认、下载、安装、重启与清理。[正式客户端升级验证](https://github.com/Limit-fly/CloudClean/actions/workflows/published-upgrade.yml) 还会在临时 Windows 虚拟机中启动上一版正式客户端，确认更新后核对新版进程、配置保留、临时文件清理及发布包文件摘要。发布前应核对同一提交的各项检查结果，签名发布工作流会检查同一提交的预检结果，手动创建 Release 不受该门槛约束。
 4. 在 Actions 运行摘要查看通过数和失败项。下载同一轮的 <code>logs-运行编号-尝试次数</code>，按 UTC 时间查看 <code>events.log</code>、对应的命令日志和测试报告，保留 14 天。工具及样本下载只对临时网络错误重试，最多三次。编译、测试和文件校验失败会直接报告。
 
 ### 测试范围
