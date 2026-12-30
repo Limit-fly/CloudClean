@@ -16,8 +16,15 @@ foreach ($name in $archives.Keys) {
     Get-LabDownload $name "$base/$($archives[$name][0])" $path $archives[$name][1]
     Invoke-LabCommand "extract-$name" 7z @('x','-y',"-o$root",$path)
 }
-$qt="$root\6.12.0\mingw_64\bin"
-$tools="$root\Tools\mingw1310_64\bin"
+# Online Installer may relocate extracted modules. Resolve only within these verified archives.
+function Find-SdkBin([string]$Name) {
+    $found=@(Get-ChildItem -LiteralPath $root -Recurse -File -Filter $Name)
+    if ($found.Count -ne 1) { throw "Expected one $Name in $root, found $($found.Count)" }
+    Write-LabLog toolchain $found[0].FullName
+    return $found[0].DirectoryName
+}
+$qt=Find-SdkBin qmake.exe
+$tools=Find-SdkBin mingw32-make.exe
 foreach ($file in "$qt\qmake.exe","$qt\windeployqt.exe","$qt\lrelease.exe","$tools\mingw32-make.exe") {
     if (!(Test-Path $file)) { throw "Missing $file" }
 }
