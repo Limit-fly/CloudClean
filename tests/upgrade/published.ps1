@@ -11,10 +11,14 @@ $latest=Invoke-RestMethod 'https://api.github.com/repos/Limit-fly/CloudClean/rel
 if ($latest.tag_name -notmatch '^v(\d+\.\d+\.\d+)$') { throw 'No stable target version' }
 $target=$Matches[1]
 if ($env:EXPECTED_TAG -and $latest.tag_name -ne $env:EXPECTED_TAG) { throw 'Latest release differs from event' }
-# Before publishing 1.10.0, the lab can test the same flow from 1.8.0 to 1.9.0.
-$from='1.9.0'
-$digest='79D29FA54A9803E3E95FD8011DEB19CC3A59F9FB6334FA6E4DCD35B63500772D'
-if ($target -eq '1.9.0') {
+# Pin the original client to its published ZIP digest. Before a release,
+# a manual run exercises the previous pair of public versions.
+$from='1.10.0'
+$digest='E8598D50C78F48E115118161F3947D8012F84DA9D078A7F7D63D7DCD024B78CF'
+if ($target -eq '1.10.0') {
+    $from='1.9.0'
+    $digest='79D29FA54A9803E3E95FD8011DEB19CC3A59F9FB6334FA6E4DCD35B63500772D'
+} elseif ($target -eq '1.9.0') {
     $from='1.8.0'
     $digest='A5D2E1CA9A459445087AC779A784BA7FADF43569837937C95421452BB8EDF3FF'
 }
