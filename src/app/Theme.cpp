@@ -10,6 +10,11 @@
 #include <QSettings>
 #include <QWidget>
 #include <QStyle>
+#include "app/WorkPools.h"
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
+#include <QScopedValueRollback>
+#include <QTimer>
 
 namespace {
 struct Style { const char *accent, *left, *right, *canvas, *side; int radius; };
@@ -29,7 +34,13 @@ constexpr Style presets[] = {
     {"#704CAA","#231B4B","#52458E","#FAF7FD","#F0E9FC",16}
 };
 static_assert(sizeof(presets)/sizeof(Style)==Theme::presetCount);
-Theme::Options active, applied;
+// 映射颜色时只访问本线程的选项。applied、版本号和所有控件只在 GUI 线程访问。
+thread_local Theme::Options active;
+Theme::Options applied;
+QString currentSheet;
+QColor appliedCanvas;
+quint64 revision=0;
+QString buildSheet();
 bool initialized = false;
 const Style &preset() { return presets[active.preset]; }
 QColor mix(const QColor &a, const QColor &b, int percent)
@@ -94,6 +105,7 @@ QString mapped(QString source)
 }
 }
 
+QColor Theme::background() { return appliedCanvas; }
 Theme::Options Theme::current() { return active; }
 int Theme::corners() { return active.radius < 0 ? preset().radius : active.radius; }
 QColor Theme::swatch(int i,bool top) { return top ? presets[qBound(0,i,presetCount-1)].left : presets[qBound(0,i,presetCount-1)].accent; }
@@ -215,6 +227,36 @@ void refreshStyle(QWidget *w)
     if (sheet!=w->styleSheet()) w->setStyleSheet(sheet);
 }
 
+using namespace Theme;
+void refreshScope(QWidget *scope)
+{
+    if (scope->property("themeRevision").toULongLong()==revision) return;
+    scope->setProperty("themeRevision",revision);
+    if (scope->styleSheet()!=currentSheet) scope->setStyleSheet(currentSheet);
+    for (auto *w:scope->findChildren<QWidget *>()) {
+        refreshStyle(w);
+        if (auto *nav=qobject_cast<QPushButton *>(w); nav && nav->property("navIcon").isValid())
+            nav->setIcon(IconProvider::dualIcon(nav->property("navIcon").toString(),18,color("#5A5A5F"),active.preset==0 ? QColor(Qt::white) : primary()));
+        if (auto *label=qobject_cast<QLabel *>(w); label && label->property("themeGlyph").isValid())
+            label->setPixmap(IconProvider::pixmap(label->property("themeGlyph").toString(),
+                label->property("themeSize").toInt(),ink(label->property("themeTint").value<QColor>())));
+        if (w->property("themeGap").toBool()) w->setVisible(active.preset!=0);
+        if (w->objectName()=="summaryCard" && w->property("illustrated").toBool())
+            w->setFixedHeight(dynamic() ? 100 : (active.preset==0 ? 102 : 86));
+    }
+    scope->update();
+}
+
+class ScopeFilter final : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *object,QEvent *event) override
+    {
+        if (event->type()==QEvent::Show) refreshScope(static_cast<QWidget *>(object));
+        return false;
+    }
+};
+
 void normalize(Theme::Options options)
 {
     options.scene.normalize();
@@ -222,6 +264,20 @@ void normalize(Theme::Options options)
     options.radius=qBound(-1,options.radius,16);
     active=options;
 }
+}
+
+void Theme::attach(QWidget *scope)
+{
+    scope->setProperty("themeScope",true);
+    scope->setProperty("themeRevision",revision);
+    scope->setStyleSheet(currentSheet.isEmpty() ? buildSheet() : currentSheet);
+    scope->installEventFilter(new ScopeFilter(scope));
+}
+
+QString Theme::compile(const Options &options)
+{
+    QScopedValueRollback<Options> snapshot(active,options);
+    return buildSheet();
 }
 
 // 预览只更新设置窗口和主窗口的背景图层。保留主窗口原配色，避免预览一次就
@@ -232,9 +288,21 @@ void Theme::preview(QWidget *picker,const Options &options)
     normalize(options);
     const bool colors=!sameStyle(active,previous);
     if (colors && picker) {
-        const auto sheet=styleSheet();
-        if (picker->styleSheet()!=sheet) picker->setStyleSheet(sheet);
-        for (auto *w:picker->findChildren<QWidget *>()) refreshStyle(w);
+        // 合并一帧内的连续点击。销毁窗口会自动断开回调，旧结果不能覆盖新预设。
+        const auto serial=picker->property("previewSerial").toULongLong()+1;
+        picker->setProperty("previewSerial",serial);
+        QTimer::singleShot(12,picker,[picker,serial,draft=active] {
+            if (picker->property("previewSerial").toULongLong()!=serial || !picker->isVisible()) return;
+            auto *job=new QFutureWatcher<QString>(picker);
+            QObject::connect(job,&QFutureWatcherBase::finished,picker,[picker,serial,job] {
+                job->deleteLater();
+                if (picker->property("previewSerial").toULongLong()!=serial || !picker->isVisible()) return;
+                const auto sheet=job->result();
+                if (picker->styleSheet()!=sheet) picker->setStyleSheet(sheet);
+                for (auto *w:picker->findChildren<QWidget *>()) refreshStyle(w);
+            });
+            job->setFuture(QtConcurrent::run(WorkPools::themes(),Theme::compile,draft));
+        });
     }
     if (!colors && active.motion==previous.motion && active.scene.card==previous.scene.card
         && active.scene.picture.cacheKey()==previous.scene.picture.cacheKey()
@@ -257,7 +325,7 @@ void Theme::preview(QWidget *picker,const Options &options)
     }
 }
 
-void Theme::apply(const Options &options)
+void Theme::apply(const Options &options,const QString &prepared)
 {
     const auto previous=active;
     normalize(options);
@@ -273,7 +341,8 @@ void Theme::apply(const Options &options)
         }
         return;
     }
-    QPalette pal = qApp->style()->standardPalette();
+    appliedCanvas=canvas();
+    QPalette pal=qApp->palette();
     pal.setColor(QPalette::Window,canvas());
     pal.setColor(QPalette::Base,paper());
     pal.setColor(QPalette::Button,paper());
@@ -283,20 +352,14 @@ void Theme::apply(const Options &options)
     pal.setColor(QPalette::Highlight,action());
     pal.setColor(QPalette::HighlightedText,Qt::white);
     if (pal!=qApp->palette()) qApp->setPalette(pal);
-    const auto sheet=styleSheet();
-    if (sheet!=qApp->styleSheet()) qApp->setStyleSheet(sheet);
-    for (auto *w: QApplication::allWidgets()) {
-        refreshStyle(w);
-        if (auto *nav=qobject_cast<QPushButton *>(w); nav && nav->property("navIcon").isValid())
-            nav->setIcon(IconProvider::dualIcon(nav->property("navIcon").toString(),18,color("#5A5A5F"),active.preset==0 ? QColor(Qt::white) : primary()));
-        if (auto *label=qobject_cast<QLabel *>(w); label && label->property("themeGlyph").isValid())
-            label->setPixmap(IconProvider::pixmap(label->property("themeGlyph").toString(),
-                label->property("themeSize").toInt(),ink(label->property("themeTint").value<QColor>())));
+
+    // QApplication::setStyleSheet 会同步重排所有隐藏页面。仅刷新可见的独立区域。
+    currentSheet=prepared.isEmpty() ? buildSheet() : prepared;
+    ++revision;
+    for (auto *w:QApplication::allWidgets()) {
+        // 顶层窗口暂时隐藏或最小化时，当前页仍需同步。只跳过堆栈明确隐藏的页。
+        if (w->property("themeScope").toBool() && !w->isHidden()) refreshScope(w);
         if (w->property("themeCanvas").toBool()) updateCanvas(w);
-        if (w->property("themeGap").toBool()) w->setVisible(active.preset!=0);
-        if (w->objectName()=="summaryCard" && w->property("illustrated").toBool())
-            w->setFixedHeight(dynamic() ? 100 : (active.preset==0 ? 102 : 86));
-        w->update();
     }
 }
 // 拖动时不重设全局样式、字体或图标。只刷新画布和需要重新合成的卡片。
@@ -308,7 +371,7 @@ void Theme::previewScene(SceneStyle scene)
     preview(nullptr,options);
 }
 // 每种模式单独保存配色。旧版共用的配置只迁移到原来选中的模式。
-Theme::Options Theme::profile(const QString &file,bool dark)
+Theme::Options Theme::profile(const QString &file,bool dark,bool decodeImage)
 {
     QSettings p(file,QSettings::IniFormat);
     Options o;
@@ -327,7 +390,7 @@ Theme::Options Theme::profile(const QString &file,bool dark)
     o.header=QColor(p.value(key+"header").toString());
     o.radius=qBound(-1,p.value(key+"radius",-1).toInt(),16);
     p.beginGroup(key.chopped(1));
-    o.scene=SceneStyle::read(p);
+    o.scene=SceneStyle::read(p,decodeImage);
     return o;
 }
 void Theme::load(const QString &file)
@@ -373,6 +436,13 @@ void Theme::save(const QString &file,const Options &o)
 }
 
 QString Theme::styleSheet()
+{
+    return QStringLiteral("QWidget#rootWindow { background: palette(window); }"
+                          "QToolTip { background: palette(highlight); color: white; padding: 6px; }");
+}
+
+namespace {
+QString buildSheet()
 {
     // 说明：界面中的主要按钮使用 objectName 约定：
     //   pillPrimary  主操作（红底白字药丸按钮）
@@ -696,4 +766,5 @@ QPushButton[navButton="true"]:checked { background: #FFF1F1; color: #1F1F1F; }
 )QSS");
     }
     return mapped(sheet);
+}
 }

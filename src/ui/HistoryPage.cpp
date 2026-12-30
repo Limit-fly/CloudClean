@@ -11,9 +11,57 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
-#include <QScrollArea>
+#include "app/WorkPools.h"
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
+#include <QListWidget>
+#include <QStyledItemDelegate>
+#include <QPainter>
 #include <QStackedWidget>
 #include <QVBoxLayout>
+
+namespace {
+enum Field { Title = Qt::UserRole, Metric, Glyph };
+
+// 每条记录只保存数据。滚动时仅绘制视口内的卡片，换肤无需逐个重设数百个标签。
+class HistoryCards final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    QSize sizeHint(const QStyleOptionViewItem &,const QModelIndex &) const override { return {320,82}; }
+    void paint(QPainter *p,const QStyleOptionViewItem &opt,const QModelIndex &index) const override
+    {
+        p->save();
+        p->setRenderHint(QPainter::Antialiasing);
+        const QRect box=opt.rect.adjusted(10,5,-10,-5);
+        const int y=box.center().y();
+        p->setPen(Qt::NoPen);
+        p->setBrush(Theme::color("#FCFCFD"));
+        p->drawRoundedRect(box,10,10);
+        p->setBrush(Theme::color("#FFF1F1"));
+        p->drawRoundedRect(QRect(box.left()+14,y-19,38,38),10,10);
+        p->drawPixmap(box.left()+23,y-10,IconProvider::pixmap(index.data(Glyph).toString(),20,Theme::primary()));
+        auto font=opt.font;
+        font.setPixelSize(16);
+        font.setBold(true);
+        p->setFont(font);
+        p->setPen(Theme::primary());
+        const auto metric=index.data(Metric).toString();
+        const int width=p->fontMetrics().horizontalAdvance(metric);
+        p->drawText(box.adjusted(0,0,-18,0),Qt::AlignRight|Qt::AlignVCenter,metric);
+        const QRect body=box.adjusted(66,10,-width-32,-10);
+        font.setPixelSize(12);
+        p->setFont(font);
+        p->drawText(body,Qt::AlignTop|Qt::AlignLeft,index.data(Title).toString());
+        font.setBold(false);
+        font.setPixelSize(13);
+        p->setFont(font);
+        p->setPen(Theme::color("#26262A"));
+        p->drawText(body,Qt::AlignBottom|Qt::AlignLeft,p->fontMetrics().elidedText(
+            index.data().toString(),Qt::ElideRight,body.width()));
+        p->restore();
+    }
+};
+}
 
 HistoryPage::HistoryPage(CleanHistory *history, QWidget *parent)
     : QWidget(parent)
@@ -84,117 +132,80 @@ HistoryPage::HistoryPage(CleanHistory *history, QWidget *parent)
     m_stack->addWidget(emptyPage);
 
     // 1：记录列表
-    auto *scroll = new QScrollArea(m_stack);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->viewport()->setStyleSheet(QStringLiteral("background: transparent;"));
-    m_listContainer = new QWidget();
-    Theme::set(m_listContainer,QStringLiteral("background: transparent;"));
-    m_listLayout = new QVBoxLayout(m_listContainer);
-    m_listLayout->setContentsMargins(16, 14, 16, 14);
-    m_listLayout->setSpacing(10);
-    m_listLayout->addStretch(1);
-    scroll->setWidget(m_listContainer);
-    m_stack->addWidget(scroll);
-
+    m_list=new QListWidget(m_stack);
+    m_list->setObjectName("historyList");
+    m_list->setItemDelegate(new HistoryCards(m_list));
+    m_list->setUniformItemSizes(true);
+    m_list->setSelectionMode(QAbstractItemView::NoSelection);
+    m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    Theme::set(m_list,"QListWidget { background: transparent; border: none; }");
+    m_stack->addWidget(m_list);
     cardLayout->addWidget(m_stack);
     root->addWidget(card, 1);
-
-    reload();
+    m_clearButton->setEnabled(false);
 }
 
 void HistoryPage::reload()
 {
-    rebuild();
+    load(false);
 }
 
-void HistoryPage::rebuild()
+void HistoryPage::load(bool clear)
 {
-    const QVector<HistoryRecord> records = m_history ? m_history->records() : QVector<HistoryRecord>{};
+    if (!m_history) return;
+    if (m_loading) { m_reload=true; return; }
+    m_loading=true;
+    m_clearButton->setEnabled(false);
+    auto *job=new QFutureWatcher<QVector<HistoryRecord>>(this);
+    connect(job,&QFutureWatcherBase::finished,this,[this,job] {
+        job->deleteLater();
+        m_loading=false;
+        if (m_reload) {
+            m_reload=false;
+            reload();
+        } else rebuild(job->result());
+    });
+    job->setFuture(QtConcurrent::run(WorkPools::history(),[store=*m_history,clear]() mutable {
+        if (clear) store.clear();
+        return store.records();
+    }));
+}
+
+void HistoryPage::rebuild(const QVector<HistoryRecord> &records)
+{
     m_clearButton->setEnabled(!records.isEmpty());
-
-    // 清空旧卡片（保留末尾的 stretch）。
-    while (m_listLayout->count() > 0) {
-        QLayoutItem *item = m_listLayout->takeAt(0);
-        if (item->widget()) {
-            item->widget()->deleteLater();
-        }
-        delete item;
-    }
-
+    m_list->clear();
     if (records.isEmpty()) {
         m_captionLabel->setText(QCoreApplication::translate("CloudClean", "记录每次垃圾清理与注册表清理的结果，保存在本地 history.json"));
         m_stack->setCurrentIndex(0);
-        m_listLayout->addStretch(1);
         return;
     }
 
     m_captionLabel->setText(QCoreApplication::translate("CloudClean", "共 %1 条记录 · 最新记录在最前 · 保存在本地 history.json").arg(records.size()));
 
     for (const HistoryRecord &record : records) {
-        auto *row = new QFrame(m_listContainer);
-        row->setObjectName(QStringLiteral("historyRow"));
-        Theme::set(row,QStringLiteral(
-            "QFrame#historyRow { background: #FCFCFD; border: 1px solid #F1F1F3; border-radius: 10px; }"
-            "QLabel { background: transparent; border: none; }"));
-        auto *rowLayout = new QHBoxLayout(row);
-        rowLayout->setContentsMargins(14, 12, 18, 12);
-        rowLayout->setSpacing(12);
-
-        const bool isRegistry = record.type.contains("Registry", Qt::CaseInsensitive) || record.type.contains(QString::fromUtf8("注册表"));
-        auto *tile = new QLabel(row);
-        tile->setFixedSize(38, 38);
-        tile->setAlignment(Qt::AlignCenter);
-        tile->setPixmap(IconProvider::pixmap(isRegistry ? QStringLiteral("registry") : QStringLiteral("clean"), 19,
-                                            Theme::color(Theme::kPrimary)));
-        Theme::set(tile,QStringLiteral("background: #FFF1F1; border-radius: 10px;"));
-        rowLayout->addWidget(tile, 0, Qt::AlignVCenter);
-
-        auto *textBox = new QVBoxLayout();
-        textBox->setSpacing(3);
-        auto *topLine = new QHBoxLayout();
-        topLine->setSpacing(8);
-        auto *typeChip = new QLabel(isRegistry ? QCoreApplication::translate("CloudClean", "注册表清理") : QCoreApplication::translate("CloudClean", "垃圾清理"), row);
-        Theme::set(typeChip,QStringLiteral(
-            "background: #FFF1F1; color: #EC4141; border-radius: 8px; padding: 1px 8px; font-size: 11px; font-weight: 600;"));
-        auto *timeLabel = new QLabel(record.time, row);
-        Theme::set(timeLabel,QStringLiteral("color: #9A9A9E; font-size: 12px;"));
-        topLine->addWidget(typeChip);
-        topLine->addWidget(timeLabel);
-        topLine->addStretch(1);
-        textBox->addLayout(topLine);
-
-        auto *summary = new QLabel(record.summary, row);
-        summary->setWordWrap(true);
-        summary->setTextFormat(Qt::PlainText);
-        Theme::set(summary,QStringLiteral("color: #26262A; font-size: 13px;"));
-        textBox->addWidget(summary);
-        rowLayout->addLayout(textBox, 1);
-
-        // 右侧突出展示释放的空间（注册表清理没有空间变化，则展示删除项数）。
-        auto *metric = new QLabel(row);
-        if (record.freedBytes > 0) {
-            metric->setText(Format::bytes(record.freedBytes));
-            metric->setToolTip(QCoreApplication::translate("CloudClean", "释放了 %1 字节").arg(Format::count(record.freedBytes)));
-        } else if (record.registryRemoved > 0) {
-            metric->setText(QCoreApplication::translate("CloudClean", "%1 项").arg(record.registryRemoved));
-            metric->setToolTip(QCoreApplication::translate("CloudClean", "删除了 %1 项无效注册表项").arg(record.registryRemoved));
-        } else {
-            metric->setText(QStringLiteral("—"));
-        }
-        Theme::set(metric,QStringLiteral("color: #EC4141; font-size: 16px; font-weight: 700;"));
-        rowLayout->addWidget(metric, 0, Qt::AlignVCenter);
-
-        m_listLayout->addWidget(row);
+        const bool registry=record.type.contains("Registry",Qt::CaseInsensitive) || record.type.contains(QStringLiteral("注册表"));
+        const auto title=registry ? QCoreApplication::translate("CloudClean","注册表清理")
+                                  : QCoreApplication::translate("CloudClean","垃圾清理");
+        const QString metric=record.freedBytes ? Format::bytes(record.freedBytes) : record.registryRemoved ?
+            QCoreApplication::translate("CloudClean","%1 项").arg(record.registryRemoved) : QStringLiteral("—");
+        auto *item=new QListWidgetItem(record.summary);
+        item->setData(Title,title+"    "+record.time);
+        item->setData(Metric,metric);
+        item->setData(Glyph,registry ? "registry" : "clean");
+        item->setData(Qt::AccessibleTextRole,title+" "+record.time+" "+record.summary+" "+metric);
+        item->setToolTip(record.summary.toHtmlEscaped() + (record.freedBytes ?
+            "<br>"+QCoreApplication::translate("CloudClean","释放了 %1 字节").arg(Format::count(record.freedBytes)) :
+            record.registryRemoved ? "<br>"+QCoreApplication::translate("CloudClean","删除了 %1 项无效注册表项").arg(record.registryRemoved) : QString()));
+        m_list->addItem(item);
     }
-    m_listLayout->addStretch(1);
     m_stack->setCurrentIndex(1);
 }
 
 void HistoryPage::onClearClicked()
 {
-    if (!m_history || m_history->records().isEmpty()) {
+    if (!m_history || m_loading || !m_list->count()) {
         return;
     }
     if (!MessageDialog::confirm(this, QCoreApplication::translate("CloudClean", "确认清空全部清理记录？"),
@@ -202,6 +213,5 @@ void HistoryPage::onClearClicked()
                                 QCoreApplication::translate("CloudClean", "清空记录"), QCoreApplication::translate("CloudClean", "取消"))) {
         return;
     }
-    m_history->clear();
-    rebuild();
+    load(true);
 }

@@ -15,7 +15,7 @@ struct SceneStyle {
     double rate() const { return speed/100.; }
     void normalize();
     static QImage decode(const QString &path);
-    static SceneStyle read(QSettings &prefs);
+    static SceneStyle read(QSettings &prefs,bool decodeImage=true);
     void write(QSettings &prefs) const;
     bool stage(const QString &settings);
     static void discard(const QString &settings,const QString &name);

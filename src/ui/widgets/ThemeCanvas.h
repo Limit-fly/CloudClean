@@ -11,8 +11,7 @@ class ThemeCanvas final : public QWidget {
 public:
     enum Role { Sidebar, Summary, Mascot, Preview };
     explicit ThemeCanvas(Role role, QWidget *parent=nullptr);
-    static QPixmap background(int id);
-    static void panorama(QPainter &p, const QRectF &rect, int id, double seconds);
+    bool previewReady() const { return m_ready; }
     static void motion(QPainter &p,int id,double w,double h,double seconds);
     void celebrate();
 protected:
@@ -20,6 +19,11 @@ protected:
     bool event(QEvent *e) override;
 private:
     void sync();
+    void requestPreview();
+    void panorama(QPainter &p, const QRectF &rect, int id, double seconds);
+    QString m_requested;
+    QPixmap m_preview;
+    bool m_ready=false;
     Role m_role;
     QTimer m_timer;
     QElapsedTimer m_clock, m_jump;

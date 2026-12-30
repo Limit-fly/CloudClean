@@ -6,6 +6,7 @@
 #include "ui/InstallDetails.h"
 #include <QFutureWatcher>
 #include <QWidget>
+#include <memory>
 
 class DiskUsageView;
 class QComboBox;
@@ -29,7 +30,12 @@ private:
     void locate();
     QString m_path, m_filter;
     QFutureWatcher<DiskScan> m_worker;
-    std::atomic_bool m_cancel{false};
+    struct ScanProgress {
+        std::atomic_bool cancel{false};
+        std::atomic<quint64> count{0};
+    };
+    std::shared_ptr<ScanProgress> m_progress;
+    QTimer *m_progressTimer;
     bool m_running = false;
     QTreeWidget *m_table;
     DiskUsageView *m_usage;
@@ -42,6 +48,7 @@ class UninstallPage : public QWidget {
     Q_OBJECT
 public:
     explicit UninstallPage(const AppConfig &config, QWidget *parent = nullptr);
+    ~UninstallPage() override;
     void ensureLoaded();
     bool busy() const { return m_running; }
     void filter(const QString &text);
@@ -62,7 +69,7 @@ private:
     QFutureWatcher<QVector<InstalledApp>> m_worker;
     QFutureWatcher<QVector<InstallDetails>> m_details;
     bool m_waitingDetails = false;
-    Uninstaller::Session m_session;
+    std::shared_ptr<Uninstaller::Session> m_session;
     QString m_filter, m_outcome, m_backupRoot;
     QComboBox *m_mode;
     QCheckBox *m_residue;

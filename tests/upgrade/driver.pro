@@ -1,5 +1,5 @@
 # Previous-version test host for the GitHub-hosted lab
-QT += core network gui widgets svg
+QT += core network gui widgets svg concurrent
 TEMPLATE = app
 TARGET = CloudClean
 VERSION = 1.3.99

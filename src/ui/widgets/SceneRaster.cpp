@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "ui/widgets/SceneRaster.h"
 #include <QPainter>
+#include <QImageReader>
 #include <array>
 #include <cmath>
 
@@ -79,6 +80,18 @@ QSize SceneRaster::target(QSize logical,qreal scale,int limit)
     const double ratio=qMin(1.,qMin(5120./qMax(physical.width(),physical.height()),
         std::sqrt(budget/(double(physical.width())*physical.height()))));
     return (physical*ratio).expandedTo({1,1});
+}
+
+QImage SceneRaster::preview(int preset,const QImage &custom,QSize bounds)
+{
+    if (!custom.isNull()) {
+        if (bounds.width()>=custom.width() && bounds.height()>=custom.height()) return custom;
+        return custom.scaled(custom.size().scaled(bounds,Qt::KeepAspectRatio).expandedTo({1,1}),
+                             Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
+    }
+    QImageReader reader(QStringLiteral(":/brand/scenes/%1.jpg").arg(preset));
+    reader.setScaledSize(reader.size().scaled(bounds,Qt::KeepAspectRatio));
+    return reader.read();
 }
 
 QImage SceneRaster::source(int preset, const QImage &custom)

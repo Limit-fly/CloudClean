@@ -49,6 +49,9 @@ static quint64 cpuTime()
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <QTimer>
+#include <QSemaphore>
+#include <memory>
+#include "app/WorkPools.h"
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QtTest/QTest>
@@ -78,6 +81,7 @@ static quint64 cpuTime()
 #include "ui/HardwareDetailWidget.h"
 #include "ui/HardwarePage.h"
 #include "ui/HistoryPage.h"
+#include <QListWidget>
 #include "ui/RegistryPage.h"
 #include "ui/widgets/CheckDelegate.h"
 #include "app/Sidebar.h"
@@ -93,7 +97,7 @@ static QString g_report;
 static void section(const QString &title)
 {
     g_report += QStringLiteral("\n## %1\n\n").arg(title);
-    QTextStream(stdout) << "\n== " << title.toLatin1().constData() << " ==\n";
+    QTextStream(stdout) << "\n== " << title << " ==\n";
 }
 
 static void check(bool ok, const QString &name, const QString &detail = QString())
@@ -569,6 +573,37 @@ int main(int argc, char *argv[])
         check(!Theme::current().dark && Theme::current().preset==0,QStringLiteral("浅色和深色各自记忆"));
         dialog.reject();
     }
+    {
+        // 占满页面计算队列，验证主题预览和主线程事件不依赖它释放工作线程。
+        auto gate=std::make_shared<QSemaphore>();
+        auto started=std::make_shared<QSemaphore>();
+        const auto count=WorkPools::pages()->maxThreadCount();
+        for (int n=0;n<count;++n) WorkPools::pages()->start([gate,started] {
+            started->release();
+            gate->tryAcquire(1,8000);
+        });
+        const bool occupied=waitFor([&]{return started->available()==count;},2000);
+        AppearanceDialog dialog(configFile,&window);
+        dialog.show();
+        dialog.findChild<QTabWidget *>("themeTabs")->setCurrentIndex(1);
+        auto *preview=dialog.findChild<ThemeCanvas *>("scenePreview");
+        auto *scene=window.findChild<WindowScene *>();
+        QElapsedTimer timer;
+        timer.start();
+        for (int id:{6,8,11,4,9,7,5}) dialog.findChild<QPushButton *>("preset"+QString::number(id))->click();
+        const auto clicks=timer.elapsed();
+        bool responded=false;
+        QTimer::singleShot(0,&dialog,[&]{ responded=true; });
+        const auto expectedStyle=Theme::compile(Theme::current());
+        const bool ready=waitFor([&]{return responded && preview->previewReady() &&
+            !scene->backdropSize().isEmpty() && dialog.styleSheet()==expectedStyle;},4000);
+        gate->release(count);
+        qInfo()<<"Theme rapid clicks ms"<<clicks<<"ready ms"<<timer.elapsed();
+        check(occupied && ready && Theme::current().preset==5,
+              QStringLiteral("页面队列繁忙时主题预览独立运行，快速连点只显示最终选择"));
+        dialog.reject();
+        check(Theme::current().preset==0,QStringLiteral("取消快速预览后恢复原主题"));
+    }
     if (capture) QDir().mkpath("build/gallery15");
     {
         auto *buddy=window.findChild<ThemeCanvas *>("buddy");
@@ -623,7 +658,10 @@ int main(int argc, char *argv[])
             auto *motion=dialog.findChild<QCheckBox *>("motionEnabled");
             motion->click();
             const auto before=window.grab().toImage();
-            check(controls->importPicture(photo) && window.grab().toImage()!=before,
+            controls->importPicture(photo);
+            check(waitFor([&]{return !controls->importing() && !Theme::current().scene.picture.isNull()
+                      && preview->previewReady() && !window.findChild<WindowScene *>()->backdropSize().isEmpty();},5000)
+                      && window.grab().toImage()!=before,
                   QStringLiteral("自定义图片即时预览到主窗口"));
             const auto picture=preview->grab().toImage();
             bg->setValue(32);
@@ -644,7 +682,10 @@ int main(int argc, char *argv[])
             dark->click();
             check(Theme::current().scene.picture.isNull(),QStringLiteral("深浅模式独立配置背景"));
             dark->click();
-            check(!controls->importPicture(tmp.filePath("missing.png")) && !Theme::current().scene.picture.isNull(),
+            const auto originalKey=Theme::current().scene.picture.cacheKey();
+            controls->importPicture(tmp.filePath("missing.png"));
+            check(waitFor([&]{return !controls->importing();},2000) && originalKey
+                  && Theme::current().scene.picture.cacheKey()==originalKey,
                   QStringLiteral("更换动效和导入失败均保留原图"));
             if (!save) {
                 dialog.reject();
@@ -688,7 +729,7 @@ int main(int argc, char *argv[])
         const auto first=preview->grab().toImage();
         const bool moving=waitFor([&]{return first!=preview->grab().toImage();},1200);
         if (!active || !moving) qWarning()<<"Preview"<<i<<"active"<<active<<"moving"<<moving;
-        check(active && Theme::current().preset==i && !ThemeCanvas::background(i).isNull() &&
+        check(active && Theme::current().preset==i && preview->previewReady() &&
               preview->isVisible() && moving,
               QStringLiteral("动态主题资源可用，画面随时间变化 %1").arg(i));
         if (capture) {
@@ -837,6 +878,14 @@ int main(int argc, char *argv[])
     }
     Theme::load(configFile);
     check(Theme::current().dark && Theme::current().preset==3,QStringLiteral("深色预设保存与重载"));
+    {
+        const auto actual=window.grab().toImage();
+        const auto pos=pages->mapTo(&window,QPoint(10,10))*window.devicePixelRatioF();
+        check(actual.rect().contains(pos) && qGray(actual.pixel(pos))<80 &&
+              cleanPage->styleSheet()==Theme::compile(Theme::current()) &&
+              window.findChild<Sidebar *>()->styleSheet()==cleanPage->styleSheet(),
+              QStringLiteral("深色标题区、当前页面和侧边栏同步换肤"));
+    }
     auto custom=Theme::current();
     custom.accent=QColor("#C65F2D"); custom.header=QColor("#162A39"); custom.radius=4;
     Theme::save(configFile,custom);
@@ -947,8 +996,11 @@ int main(int argc, char *argv[])
                && !QFileInfo::exists(readmePath) && closer.clicked >= 2;
     }, 25000);
     check(cleaned, QStringLiteral("确认弹窗与结果弹窗均被自动确认，所选文件完成清理"), QStringLiteral("自动点击弹窗 %1 次").arg(closer.clicked));
-    check(waitFor([&]() { return !cleanPage->isBusy() && startScan->isVisible(); }, 5000)
-          && tree->topLevelItemCount() == 0, QStringLiteral("清理后清空旧快照，等待用户手动扫描"));
+    const bool idle=waitFor([&]() { return !cleanPage->isBusy() && startScan->isVisible(); }, 5000);
+    if (!idle || tree->topLevelItemCount()) qWarning()<<"After cleanup window"<<window.isVisible()
+        <<"page"<<pages->currentIndex()<<"busy"<<cleanPage->isBusy()<<"rows"<<tree->topLevelItemCount()
+        <<"start visible to page"<<startScan->isVisibleTo(cleanPage);
+    check(idle && tree->topLevelItemCount()==0,QStringLiteral("清理后清空旧快照，等待用户手动扫描"));
     QTest::mouseClick(startScan, Qt::LeftButton);
     check(waitFor([&]() { return !cleanPage->isBusy() && tree->topLevelItemCount() > 0; }, 20000),
           QStringLiteral("手动重新扫描后结果可用"));
@@ -972,6 +1024,7 @@ int main(int argc, char *argv[])
     check(QFileInfo::exists(localTemp) && QFileInfo::exists(chromeCache) && QFileInfo::exists(bookmarks),
           QStringLiteral("未勾选的用户临时文件、浏览器缓存与书签文件全部保留"));
 
+    waitFor([&]{return QFile::exists(config.historyFile);},3000);
     QFile historyFile(config.historyFile);
     bool historyOk = false;
     qint64 recordedFreed = 0;
@@ -1056,13 +1109,10 @@ int main(int argc, char *argv[])
     check(historyPage != nullptr, QStringLiteral("主窗口包含清理记录页"));
     if (historyPage) {
         historyPage->reload();
-        QTest::qWait(150);
-        bool hasRecordLabel = false;
-        for (QLabel *label : historyPage->findChildren<QLabel *>()) {
-            if (label->text().contains(QStringLiteral("已清理 4 个文件"))) {
-                hasRecordLabel = true;
-            }
-        }
+        auto *list=historyPage->findChild<QListWidget *>("historyList");
+        const bool hasRecordLabel=list && waitFor([&] {
+            return !list->findItems(QStringLiteral("已清理 4 个文件"),Qt::MatchContains).isEmpty();
+        },3000);
         check(hasRecordLabel, QStringLiteral("清理记录页展示刚写入的“已清理 4 个文件，释放 3.5 MB”记录"));
     }
 

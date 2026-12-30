@@ -25,14 +25,15 @@ struct Options {
 inline constexpr int traditionalCount = 4;
 inline constexpr int presetCount = 12;
 Options current();
-Options profile(const QString &file, bool dark);
+Options profile(const QString &file, bool dark, bool decodeImage=true);
+QColor background();
 bool writeProfiles(const QString &file,const Options &selected,const Options &other);
 void storeProfile(const QString &file, const Options &options);
 inline bool dynamic() { return current().preset >= traditionalCount; }
 QString series(int index);
 void load(const QString &settings);
 void save(const QString &settings, const Options &options);
-void apply(const Options &options);
+void apply(const Options &options, const QString &prepared = {});
 void preview(QWidget *picker, const Options &options);
 void previewScene(SceneStyle scene);
 void set(QWidget *widget, const QString &source);
@@ -71,7 +72,11 @@ inline QColor color(const char *hex)
     return ink(QColor(QString::fromLatin1(hex)));
 }
 
-/// 应用级全局样式表（字体、按钮、输入框、标签页、滚动条、树视图等）。
+/// 每个页面独立应用主题，隐藏页面在再次显示时同步。
+void attach(QWidget *scope);
+/// 后台编译纯文本样式，与 GUI 上正在预览的选项隔离。
+QString compile(const Options &options);
+/// 全局只设置不随主题变化的规则。
 QString styleSheet();
 
 } // namespace Theme

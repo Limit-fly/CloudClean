@@ -26,7 +26,7 @@ jobs:
         run: |
           . ./tests/ci/common.ps1
           Build-LabProject previous tests/upgrade/driver.pro
-          ./scripts/build-updater.ps1
+          Invoke-LabScript updater ./scripts/build-updater.ps1
       - name: Check a public release using the production Qt client
         shell: pwsh
         run: |
@@ -87,8 +87,8 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          "### $env:GITHUB_WORKFLOW · ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
-          "Commit $env:GITHUB_SHA · $env:GITHUB_EVENT_NAME · attempt $env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_STEP_SUMMARY
+          . ./tests/ci/common.ps1
+          Write-LabSummary '${{ job.status }}'
       - name: Preserve diagnostic logs
         if: always()
         uses: actions/upload-artifact@v6

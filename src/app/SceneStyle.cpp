@@ -55,7 +55,7 @@ QImage SceneStyle::decode(const QString &path)
     return pixels;
 }
 
-SceneStyle SceneStyle::read(QSettings &prefs)
+SceneStyle SceneStyle::read(QSettings &prefs,bool decodeImage)
 {
     SceneStyle s;
     s.background=prefs.value("backgroundTransparency",s.background).toInt();
@@ -65,6 +65,7 @@ SceneStyle SceneStyle::read(QSettings &prefs)
     s.normalize();
     s.storedName=prefs.value("picture").toString();
     const auto path=localFile(prefs.fileName(),s.storedName);
+    if (!decodeImage && !path.isEmpty()) return s;
     if (!path.isEmpty()) s.picture=decode(path);
     if (s.picture.isNull()) s.storedName.clear(); // 副本缺失时回退至内置插画
     return s;

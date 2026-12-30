@@ -11,7 +11,7 @@ class WindowScene final : public QWidget {
     Q_OBJECT
 public:
     explicit WindowScene(QWidget *parent);
-    QSize backdropSize() const { return m_backdrop.size(); }
+    QSize backdropSize() const { return m_ready==m_request ? m_backdrop.size() : QSize(); }
     bool running() const { return m_timer.isActive(); }
 protected:
     bool event(QEvent *) override;
@@ -23,7 +23,7 @@ private:
     void rebuild();
     QTimer m_settle;
     QFutureWatcher<QImage> m_render;
-    quint64 m_request=0, m_pending=0;
+    quint64 m_request=0, m_pending=0, m_ready=0;
     QTimer m_timer;
     QElapsedTimer m_elapsed;
     double m_time = 0;

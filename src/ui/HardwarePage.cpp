@@ -1,5 +1,8 @@
 #include <QCoreApplication>
 #include "ui/HardwarePage.h"
+#include "app/WorkPools.h"
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
 
 #include "app/IconProvider.h"
 #include "app/Theme.h"
@@ -8,6 +11,7 @@
 #include "ui/HardwareOverviewWidget.h"
 #include "ui/widgets/BusyIndicator.h"
 #include "workers/HardwareWorker.h"
+#include "workers/WorkerLifetime.h"
 
 #include <QFrame>
 #include <QHBoxLayout>
@@ -148,13 +152,8 @@ void HardwarePage::setInitialTabIndex(int tab)
 
 void HardwarePage::startDetection()
 {
-    if (m_worker) {
-        m_worker->cancel();
-        m_worker->wait(4000);
-        m_worker->disconnect();
-        m_worker->deleteLater();
-        m_worker = nullptr;
-    }
+    if (m_worker) return;
+    ++m_detailRequest;
     m_started = true;
     m_loaded = false;
     // 重新检测时停留在当前子标签，完成后回到该标签。
@@ -181,24 +180,30 @@ void HardwarePage::onTabChanged(int index)
         m_pendingTab = index; // 检测尚未完成：只记住选择，加载完成后切换
         return;
     }
-    // 只在首次查看时生成详情控件，避免换肤时处理大量从未打开的硬件字段。
-    if (index >= TabCpu && !m_builtTabs.contains(index)) {
-        m_details.at(index - TabCpu)->setDetail(HardwareContent::buildDetail(static_cast<HardwareTab>(index), m_info));
-        m_builtTabs.insert(index);
+    const auto request=++m_detailRequest;
+    if (index>=TabCpu && !m_builtTabs.contains(index)) {
+        // 工作线程只生成数据模型。用户切换标签或重新检测后，旧模型不再构造控件。
+        m_stack->setCurrentIndex(0);
+        auto *job=new QFutureWatcher<HardwareDetail>(this);
+        connect(job,&QFutureWatcherBase::finished,this,[this,index,request,job] {
+            job->deleteLater();
+            if (request!=m_detailRequest) return;
+            m_details.at(index-TabCpu)->setDetail(job->result());
+            m_builtTabs.insert(index);
+            m_contentStack->setCurrentIndex(index);
+            m_stack->setCurrentIndex(1);
+        });
+        job->setFuture(QtConcurrent::run(WorkPools::pages(),HardwareContent::buildDetail,
+                                        static_cast<HardwareTab>(index),m_info));
+        return;
     }
-    m_currentTab = index;
     m_contentStack->setCurrentIndex(index);
     m_stack->setCurrentIndex(1);
 }
 
 void HardwarePage::onHardwareFinished(const HardwareInfo &info)
 {
-    if (m_worker) {
-        m_worker->wait(3000);
-        m_worker->disconnect();
-        m_worker->deleteLater();
-        m_worker = nullptr;
-    }
+    WorkerLifetime::releaseCompleted(m_worker);
     m_elapsedMs = m_elapsedTimer.elapsed();
     m_info = info;
     m_loaded = true;

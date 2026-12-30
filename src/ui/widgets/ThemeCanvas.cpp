@@ -4,7 +4,10 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmapCache>
-#include <QImageReader>
+#include "app/WorkPools.h"
+#include "ui/widgets/SceneRaster.h"
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
 #include <QEvent>
 #include <QApplication>
 #include <cmath>
@@ -192,30 +195,30 @@ void atmosphere(QPainter &p,int id,double w,double h,double seconds)
 }
 }
 
-QPixmap ThemeCanvas::background(int id)
+void ThemeCanvas::requestPreview()
 {
-    QPixmap result;
-    const auto custom=Theme::current().scene.picture;
-    if (!custom.isNull() && id==Theme::current().preset) {
-        const auto key="picture-"+QString::number(custom.cacheKey());
-        if (!QPixmapCache::find(key,&result)) {
-            // 自定义大图由整窗渲染器直接读取。这里仅缓存小预览，避免每帧转换 4K 图片。
-            auto size=custom.size();
-            if (size.width()>1280 || size.height()>1280) size.scale(1280,1280,Qt::KeepAspectRatio);
-            result=QPixmap::fromImage(custom.scaled(size.expandedTo({1,1}),Qt::IgnoreAspectRatio,Qt::SmoothTransformation));
-            QPixmapCache::insert(key,result);
-        }
-        return result;
-    }
-    const auto path=QStringLiteral(":/brand/scenes/%1.jpg").arg(id);
-    if (!QPixmapCache::find(path,&result)) {
-        // 动画每帧仅用小预览。整窗高清图由 WindowScene 在线程池内解码。
-        QImageReader reader(path);
-        reader.setScaledSize(reader.size().scaled(896,560,Qt::KeepAspectRatio));
-        result=QPixmap::fromImage(reader.read());
-        if (!result.isNull()) QPixmapCache::insert(path,result);
-    }
-    return result;
+    if (m_role!=Preview) return;
+    const auto o=Theme::current();
+    const auto key=Theme::dynamic() ? QStringLiteral("preview/%1/%2").arg(o.preset).arg(o.scene.picture.cacheKey()) : QString();
+    if (key==m_requested) return;
+    m_requested=key;
+    m_ready=false;
+    if (key.isEmpty()) { m_preview={}; return; }
+    if (QPixmapCache::find(key,&m_preview)) { m_ready=true; return; }
+    // 快速连续切换时只解码最后一个选择。QPixmap 与缓存只在 GUI 线程操作。
+    QTimer::singleShot(12,this,[this,key,o] {
+        if (key!=m_requested || m_ready) return;
+        auto *job=new QFutureWatcher<QImage>(this);
+        connect(job,&QFutureWatcherBase::finished,this,[this,job,key] {
+            job->deleteLater();
+            if (key!=m_requested) return;
+            m_preview=QPixmap::fromImage(job->result());
+            m_ready=!m_preview.isNull();
+            if (m_ready) QPixmapCache::insert(key,m_preview);
+            update();
+        });
+        job->setFuture(QtConcurrent::run(WorkPools::themes(),SceneRaster::preview,o.preset,o.scene.picture,QSize(896,560)));
+    });
 }
 
 void ThemeCanvas::motion(QPainter &p,int id,double w,double h,double seconds)
@@ -228,7 +231,7 @@ void ThemeCanvas::panorama(QPainter &p,const QRectF &area,int id,double seconds)
     p.save();
     p.setClipRect(area,Qt::IntersectClip);
     p.translate(area.topLeft());
-    const auto image=background(id);
+    const auto &image=m_preview;
     const double w=area.width(), h=area.height();
     if (!image.isNull()) {
         const double k=qMax(w/image.width(),h/image.height());
@@ -271,6 +274,7 @@ ThemeCanvas::ThemeCanvas(Role role,QWidget *parent) : QWidget(parent),m_role(rol
 
 void ThemeCanvas::sync()
 {
+    requestPreview();
     const auto o=Theme::current();
     const bool available=m_role==Preview || o.preset==0;
     if (m_role!=Preview) setVisible(available);
@@ -291,7 +295,7 @@ bool ThemeCanvas::event(QEvent *e)
 {
     if (e->type()==QEvent::DynamicPropertyChange) {
         const auto name=static_cast<QDynamicPropertyChangeEvent *>(e)->propertyName();
-        if (name=="sceneState" || name=="sceneMotion") sync();
+        if (name=="sceneState" || name=="sceneMotion" || name=="scenePicture") sync();
     }
     if(e->type()==QEvent::Show) {
         if (Theme::current().motion) m_timer.start();

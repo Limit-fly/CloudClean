@@ -11,9 +11,15 @@ class SceneControls final : public QWidget {
     Q_OBJECT
 public:
     explicit SceneControls(QWidget *parent=nullptr);
-    bool importPicture(const QString &path);
+    void importPicture(const QString &path);
+    bool importing() const { return m_importing; }
+signals:
+    void importFinished(bool ok);
+    void importStarted();
+public:
     void sync();
 private:
+    bool m_importing=false;
     void preview();
     QComboBox *m_quality;
     QSlider *m_background, *m_card, *m_speed;

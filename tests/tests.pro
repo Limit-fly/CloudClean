@@ -2,6 +2,7 @@
 QT -= gui
 TEMPLATE = app
 TARGET = core_tests
+DEFINES += CLOUDCLEAN_TESTS
 CONFIG += console
 CONFIG -= app_bundle
 

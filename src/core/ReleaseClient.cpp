@@ -44,6 +44,14 @@ ReleaseClient::State ReleaseClient::parse(const QByteArray &json, const QString 
 
 ReleaseClient::ReleaseClient(QObject *parent) : QObject(parent)
 {
+    // 单独跟踪无数据超时，避免 Qt 将超时中断和主动取消都报告为 OperationCanceledError。
+    m_inactivity.setSingleShot(true);
+    m_inactivity.setInterval(30000);
+    connect(&m_inactivity,&QTimer::timeout,this,[this] {
+        if (!m_reply) return;
+        m_timedOut=true;
+        m_reply->abort();
+    });
     m_backoff.setSingleShot(true);
     connect(&m_backoff,&QTimer::timeout,this,&ReleaseClient::startAttempt);
 }
@@ -98,6 +106,9 @@ void ReleaseClient::consume()
 {
     if (!m_reply || m_bad) return;
     const auto bytes = m_reply->readAll();
+    // 错误页不参与 ZIP 的长度和摘要计算，避免把 503 的 HTML 误判为包损坏。
+    if (m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()!=200) return;
+    if (!bytes.isEmpty()) m_inactivity.start();
     m_received += bytes.size();
     const bool package = m_file.isOpen();
     if (m_received > (package ? m_asset.size : maxMetadata)
@@ -137,7 +148,8 @@ void ReleaseClient::startAttempt()
         return;
     }
     QNetworkRequest req(m_url);
-    req.setTransferTimeout(30000);
+    m_timedOut=false;
+    m_inactivity.start();
     req.setMaximumRedirectsAllowed(3);
     req.setRawHeader("User-Agent","CloudClean-Windows");
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::UserVerifiedRedirectPolicy);
@@ -154,9 +166,16 @@ void ReleaseClient::startAttempt()
     connect(reply,&QNetworkReply::readyRead,this,&ReleaseClient::consume);
     connect(reply,&QNetworkReply::finished,this,[this,reply,package] {
         if (reply->isOpen() && reply->bytesAvailable()) consume();
+        m_inactivity.stop();
         const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const auto error=reply->error();
-        const int hint=reply->rawHeader("Retry-After").toInt();
+        const auto error=m_timedOut ? QNetworkReply::TimeoutError : reply->error();
+        const auto after=reply->rawHeader("Retry-After").trimmed();
+        bool numeric=false;
+        int hint=after.toInt(&numeric);
+        if (!numeric && !after.isEmpty()) {
+            const auto date=QDateTime::fromString(QString::fromLatin1(after),Qt::RFC2822Date);
+            hint=date.isValid() ? int(qBound(qint64(0),QDateTime::currentDateTimeUtc().secsTo(date)+1,qint64(16))) : 16;
+        }
         const bool limited=reply->rawHeader("X-RateLimit-Remaining")=="0";
         const bool ok=!m_cancelled && !m_bad && error==QNetworkReply::NoError && status==200;
         const char *stage=package ? "download" : "metadata";

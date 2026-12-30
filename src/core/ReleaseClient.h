@@ -35,10 +35,14 @@ signals:
     void saved(const QString &path);
     void failed(const QString &message);
 private:
+#ifdef CLOUDCLEAN_TESTS
+    friend struct ReleaseClientProbe;
+#endif
     void request(const QUrl &url, bool package);
     void startAttempt();
     void discardDownload();
-    QTimer m_backoff;
+    QTimer m_backoff, m_inactivity;
+    bool m_timedOut=false;
     QUrl m_url;
     int m_attempt=0;
     bool m_package=false, m_cancelled=false;

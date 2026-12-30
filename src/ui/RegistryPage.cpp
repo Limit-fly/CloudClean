@@ -1,3 +1,4 @@
+#include "workers/WorkerLifetime.h"
 #include <QCoreApplication>
 #include "ui/RegistryPage.h"
 #include <QFileDialog>
@@ -29,18 +30,6 @@
 #include <QVBoxLayout>
 
 namespace {
-
-template <typename T>
-void stopAndReleaseWorker(T *&worker)
-{
-    if (!worker) {
-        return;
-    }
-    worker->wait(3000);
-    worker->disconnect();
-    worker->deleteLater();
-    worker = nullptr;
-}
 
 /// 每个分类对应的图标（与 CleanPage 的图标体系保持一致）。
 QString iconForCategory(const QString &categoryId)
@@ -388,7 +377,7 @@ void RegistryPage::startScan()
 
 void RegistryPage::onScanFinished(const RegistryScanResult &result)
 {
-    stopAndReleaseWorker(m_scanWorker);
+    WorkerLifetime::releaseCompleted(m_scanWorker);
     m_result = result;
     rebuildTree();
     setMode(Mode::Ready);
@@ -622,7 +611,7 @@ void RegistryPage::onCleanClicked()
 
 void RegistryPage::onCleanFinished(const RegistryCleanReport &report)
 {
-    stopAndReleaseWorker(m_cleanWorker);
+    WorkerLifetime::releaseCompleted(m_cleanWorker);
     m_cleanBusy->stop();
 
     QString headline;

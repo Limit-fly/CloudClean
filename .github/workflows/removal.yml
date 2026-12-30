@@ -34,13 +34,15 @@ jobs:
         shell: pwsh
         env:
           LAB_ENVIRONMENT: ${{ runner.environment }}
-        run: ./tests/integration/run.ps1
+        run: |
+          . ./tests/ci/common.ps1
+          Invoke-LabScript removal ./tests/integration/run.ps1
       - name: Record test result
         if: always()
         shell: pwsh
         run: |
-          "### $env:GITHUB_WORKFLOW · ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
-          "Commit $env:GITHUB_SHA · $env:GITHUB_EVENT_NAME · attempt $env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_STEP_SUMMARY
+          . ./tests/ci/common.ps1
+          Write-LabSummary '${{ job.status }}'
       - name: Preserve diagnostic logs
         if: always()
         uses: actions/upload-artifact@v6

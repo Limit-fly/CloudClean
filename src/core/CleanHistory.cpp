@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -65,11 +66,10 @@ void CleanHistory::add(const HistoryRecord &record)
     }
 
     QDir().mkpath(QFileInfo(m_filePath).absolutePath());
-    QFile file(m_filePath);
-    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        file.write(QJsonDocument(array).toJson(QJsonDocument::Indented));
-        file.close();
-    }
+    QSaveFile file(m_filePath);
+    const auto bytes=QJsonDocument(array).toJson(QJsonDocument::Indented);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.commit())
+        qWarning("Failed to commit cleanup history");
 }
 
 void CleanHistory::clear()

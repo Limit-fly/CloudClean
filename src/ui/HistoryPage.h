@@ -6,7 +6,8 @@ class CleanHistory;
 class QLabel;
 class QPushButton;
 class QStackedWidget;
-class QVBoxLayout;
+class QListWidget;
+struct HistoryRecord;
 
 /**
  * @brief 清理记录页面：按时间倒序展示垃圾清理与注册表清理的历史结果。
@@ -21,13 +22,14 @@ public:
     void reload();
 
 private:
-    void rebuild();
+    void load(bool clear);
+    void rebuild(const QVector<HistoryRecord> &records);
     void onClearClicked();
 
     CleanHistory *m_history = nullptr;
     QLabel *m_captionLabel = nullptr;
     QPushButton *m_clearButton = nullptr;
     QStackedWidget *m_stack = nullptr;
-    QWidget *m_listContainer = nullptr;
-    QVBoxLayout *m_listLayout = nullptr;
+    QListWidget *m_list = nullptr;
+    bool m_loading=false, m_reload=false;
 };

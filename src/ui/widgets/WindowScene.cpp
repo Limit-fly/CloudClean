@@ -2,6 +2,7 @@
 #include "ui/widgets/WindowScene.h"
 #include "ui/widgets/ThemeCanvas.h"
 #include "app/Theme.h"
+#include "app/WorkPools.h"
 #include <QApplication>
 #include <QDynamicPropertyChangeEvent>
 #include <QPainter>
@@ -25,6 +26,7 @@ WindowScene::WindowScene(QWidget *parent) : QWidget(parent)
         const auto result=m_render.result();
         if (!result.isNull()) {
             m_backdrop=QPixmap::fromImage(result);
+            m_ready=m_pending;
             update();
         }
     });
@@ -67,14 +69,14 @@ bool WindowScene::event(QEvent *e)
         e->type()==QEvent::DevicePixelRatioChange || e->type()==QEvent::Show) {
         ++m_request;
         if (changed) {
-            m_backdrop={};
+            if (!Theme::dynamic()) m_backdrop={};
             m_time=0;
         }
         if (changed || e->type()==QEvent::Resize) {
             m_effects={};
             m_next={};
         }
-        if (Theme::dynamic()) m_settle.start();
+        if (Theme::dynamic()) m_settle.start(changed ? 16 : 100);
         else m_settle.stop();
         update();
     }
@@ -95,7 +97,7 @@ void WindowScene::rebuild()
     const auto pixels=SceneRaster::target(size(),devicePixelRatioF(),opts.scene.limit);
     m_pending=m_request;
     // 只向工作线程传值，不访问 QWidget、QPixmap 或可变的主题全局状态。
-    m_render.setFuture(QtConcurrent::run([opts,pixels,logical=size()] {
+    m_render.setFuture(QtConcurrent::run(WorkPools::themes(),[opts,pixels,logical=size()] {
         const auto image=SceneRaster::source(opts.preset,opts.scene.picture);
         return SceneRaster::render(image,pixels,logical,opts.dark);
     }));
@@ -138,16 +140,18 @@ void WindowScene::tick()
 
 void WindowScene::paintEvent(QPaintEvent *)
 {
-    if (!Theme::dynamic() || size().isEmpty()) return;
-    if (m_backdrop.isNull()) {
-        // 首次显示或更换插画时先画小缓存，后台完成后无缝切换到物理分辨率。
-        const auto opts=Theme::current();
-        const auto image=ThemeCanvas::background(opts.preset).toImage();
-        if (image.isNull()) return;
-        m_backdrop=QPixmap::fromImage(SceneRaster::render(image,size().scaled(image.size(),Qt::KeepAspectRatio),
-                                                          size(),opts.dark));
+    if (size().isEmpty()) return;
+    if (!Theme::dynamic()) {
+        // 根窗口的系统调色板可能仍缓存上一个主题，底色与文字必须同时切换。
+        QPainter(this).fillRect(rect(),Theme::background());
+        return;
     }
+    // 只合成已准备好的缓存。切换期间沿用上一帧，首次加载以主题底色过渡。
     QPainter p(this);
+    if (m_backdrop.isNull()) {
+        p.fillRect(rect(),Theme::current().dark ? QColor("#081224") : QColor("#F7FBFF"));
+        return;
+    }
     // 只合成图层透明度，不为每个滑块刻度重新缩放原图。
     const auto opts=Theme::current();
     if (opts.scene.background) {

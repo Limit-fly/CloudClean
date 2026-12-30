@@ -46,7 +46,7 @@ private:
     bool m_started = false;
     bool m_loaded = false;
     int m_pendingTab = 0;
-    int m_currentTab = 0;
+    quint64 m_detailRequest=0;
     qint64 m_elapsedMs = 0;
     QElapsedTimer m_elapsedTimer;
 

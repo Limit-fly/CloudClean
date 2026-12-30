@@ -51,6 +51,9 @@ private:
     void goForward();
     void updateNavButtons();
     void onSearchChanged(const QString &text);
+    void applySearch();
+    QString m_search;
+    bool m_diskPending=false;
     void refreshDiskUsage();
     void onCleanCompleted(const HistoryRecord &record);
     void onRegistryCompleted(const HistoryRecord &record);

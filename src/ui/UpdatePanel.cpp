@@ -22,6 +22,7 @@ class DownloadDialog final : public QDialog {
 public:
     explicit DownloadDialog(QWidget *parent) : QDialog(parent)
     {
+        Theme::attach(this);
         setObjectName("downloadDialog");
         setWindowTitle(QCoreApplication::translate("CloudClean","软件更新"));
         setWindowModality(Qt::ApplicationModal);

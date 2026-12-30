@@ -1,3 +1,4 @@
+#include "workers/WorkerLifetime.h"
 #include "ui/widgets/ThemeCanvas.h"
 #include <QCoreApplication>
 #include "ui/CleanPage.h"
@@ -45,20 +46,6 @@ int categoryState(const CleanCategory &category)
 bool matchesFilter(const QString &text, const QString &filter)
 {
     return filter.isEmpty() || text.contains(filter, Qt::CaseInsensitive);
-}
-
-/// 等待后台线程退出后安全释放（模板以适配不同的 QThread 子类指针）。
-template <typename T>
-void stopAndReleaseWorker(T *&worker)
-{
-    if (!worker) {
-        return;
-    }
-    // 工作线程此时应已执行完 run()，wait 只是确保线程真正退出后再释放对象。
-    worker->wait(3000);
-    worker->disconnect();
-    worker->deleteLater();
-    worker = nullptr;
 }
 
 } // namespace
@@ -488,7 +475,7 @@ void CleanPage::onScanProgress(const QString &category, const QString &target)
 
 void CleanPage::onScanFinished(const CleanScanResult &result)
 {
-    stopAndReleaseWorker(m_scanWorker);
+    WorkerLifetime::releaseCompleted(m_scanWorker);
     m_result = result;
     rebuildTree();
     setMode(Mode::Ready);
@@ -945,7 +932,7 @@ void CleanPage::onCleanProgress(int done, int total, const QString &path)
 
 void CleanPage::onCleanFinished(const CleanReport &report)
 {
-    stopAndReleaseWorker(m_cleanWorker);
+    WorkerLifetime::releaseCompleted(m_cleanWorker);
     m_cleanBusy->stop();
 
     // ---------------- 生成结果摘要 ----------------

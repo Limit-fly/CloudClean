@@ -28,6 +28,10 @@
 #include "core/AppConfig.h"
 #include "core/ReleaseClient.h"
 #include <QTimer>
+#include <QEventLoop>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QNetworkProxy>
 #include "core/CleanEngine.h"
 #include "core/LargeFiles.h"
 #include "core/Uninstaller.h"
@@ -1098,6 +1102,62 @@ static void testHistory(const QString &tempRoot)
 
 // ---------------------------------------------------------------------------
 
+// 只在测试目标中注入回环地址，桌面程序仍强制使用官方发布地址。
+struct ReleaseClientProbe {
+    enum Case { Retry, Cancel, Digest, Timeout };
+    static bool run(Case scenario,const QString &path)
+    {
+        QTcpServer server;
+        if (!server.listen(QHostAddress::LocalHost,0)) return false;
+        const QByteArray payload("complete fixture");
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly) || file.write("previous")!=8) return false;
+        file.close();
+        int requests=0, saved=0, failed=0;
+        ReleaseClient client;
+        client.m_http.setProxy(QNetworkProxy::NoProxy);
+        client.m_asset.url=QUrl(QString("http://127.0.0.1:%1/test.zip").arg(server.serverPort()));
+        client.m_asset.size=payload.size();
+        client.m_asset.sha256=QCryptographicHash::hash(payload,QCryptographicHash::Sha256);
+        if (scenario==Timeout) client.m_inactivity.setInterval(400);
+        QEventLoop loop;
+        QObject::connect(&server,&QTcpServer::newConnection,&loop,[&] {
+            auto *socket=server.nextPendingConnection();
+            QObject::connect(socket,&QTcpSocket::readyRead,&loop,[&,socket] {
+                if (!socket->canReadLine() || socket->property("answered").toBool()) return;
+                socket->setProperty("answered",true);
+                socket->readAll();
+                ++requests;
+                if (scenario==Timeout && requests==1) return;
+                if (scenario==Cancel || (scenario==Retry && requests==1)) {
+                    socket->write("HTTP/1.1 503 Busy\r\nConnection: close\r\nContent-Length: 32\r\n\r\n"+QByteArray(32,'x'));
+                } else {
+                    socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "+QByteArray::number(payload.size())+"\r\n\r\n");
+                    if (scenario==Retry && requests==2) socket->write(payload.left(4));
+                    else socket->write(scenario==Digest ? QByteArray(payload.size(),'!') : payload);
+                }
+                socket->disconnectFromHost();
+            });
+        });
+        QObject::connect(&client,&ReleaseClient::saved,&loop,[&]{++saved; loop.quit();});
+        QObject::connect(&client,&ReleaseClient::failed,&loop,[&]{++failed; loop.quit();});
+        QTimer cancel;
+        if (scenario==Cancel) {
+            QObject::connect(&cancel,&QTimer::timeout,&loop,[&] {
+                if (client.m_backoff.isActive()) client.cancel();
+            });
+            cancel.start(10);
+        }
+        QTimer::singleShot(9000,&loop,&QEventLoop::quit);
+        client.download(path);
+        loop.exec();
+        if (!file.open(QIODevice::ReadOnly) || client.m_backoff.isActive() || client.m_reply) return false;
+        if (scenario==Retry || scenario==Timeout)
+            return requests==(scenario==Retry ? 3 : 2) && saved==1 && !failed && file.readAll()==payload;
+        return requests==1 && failed==1 && !saved && file.readAll()=="previous";
+    }
+};
+
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
@@ -1222,6 +1282,12 @@ int main(int argc, char *argv[])
         return 2;
     }
 
+    section(QStringLiteral("在线更新网络恢复与文件保护"));
+    const QString fixture=temp.filePath("fixture.zip");
+    check(ReleaseClientProbe::run(ReleaseClientProbe::Retry,fixture),QStringLiteral("503 和断流后重新下载并独立校验"));
+    check(ReleaseClientProbe::run(ReleaseClientProbe::Timeout,fixture),QStringLiteral("传输超时后自动恢复"));
+    check(ReleaseClientProbe::run(ReleaseClientProbe::Cancel,fixture),QStringLiteral("退避期间取消不重试，保留原文件"));
+    check(ReleaseClientProbe::run(ReleaseClientProbe::Digest,fixture),QStringLiteral("错误摘要直接失败，保留原文件"));
     using Net=QNetworkReply;
     check(ReleaseClient::retryDelay(1,503,Net::ServiceUnavailableError)==1000
           && ReleaseClient::retryDelay(2,0,Net::TimeoutError)==3000

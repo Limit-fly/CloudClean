@@ -15,6 +15,7 @@
 RemovalDialog::RemovalDialog(const InstalledApp &app, bool force, const QString &backupRoot, QWidget *parent)
     : QDialog(parent), m_backupRoot(backupRoot)
 {
+    Theme::attach(this);
     resize(860, 580);
     setWindowTitle((force ? QCoreApplication::translate("CloudClean", "强制卸载") : QCoreApplication::translate("CloudClean", "卸载后残留")) + " · " + app.name);
     auto *box = new QVBoxLayout(this);

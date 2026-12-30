@@ -3,6 +3,9 @@
 #include "app/Theme.h"
 #include "ui/widgets/MessageDialog.h"
 #include <QFileDialog>
+#include "app/WorkPools.h"
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
 #include <QComboBox>
 #include <QGridLayout>
 #include <QLabel>
@@ -64,9 +67,13 @@ SceneControls::SceneControls(QWidget *parent) : QWidget(parent)
     connect(pick,&QPushButton::clicked,this,[this,pick] {
         const auto file=QFileDialog::getOpenFileName(this,pick->text(),{},
             QCoreApplication::translate("CloudClean","图片 (*.png *.jpg *.jpeg *.bmp)"));
-        if (!file.isEmpty() && !importPicture(file))
+        if (file.isEmpty()) return;
+        connect(this,&SceneControls::importFinished,this,[this,pick](bool ok) {
+            if (ok || !isVisible()) return;
             MessageDialog::info(window(),pick->text(),QCoreApplication::translate("CloudClean",
                 "无法读取图片。请选择有效的 PNG、JPEG 或 BMP 文件，最大 32 MB、3200 万像素，单边不超过 16384 像素。"));
+        },Qt::SingleShotConnection);
+        importPicture(file);
     });
     connect(m_restore,&QPushButton::clicked,this,[this] {
         auto scene=Theme::current().scene;
@@ -77,16 +84,32 @@ SceneControls::SceneControls(QWidget *parent) : QWidget(parent)
     });
 }
 
-bool SceneControls::importPicture(const QString &path)
+void SceneControls::importPicture(const QString &path)
 {
-    const auto image=SceneStyle::decode(path);
-    if (image.isNull()) return false;
-    auto scene=Theme::current().scene;
-    scene.picture=image;
-    scene.storedName.clear();
-    Theme::previewScene(scene);
-    sync();
-    return true;
+    if (m_importing) return;
+    m_importing=true;
+    setEnabled(false);
+    emit importStarted();
+    auto *job=new QFutureWatcher<QImage>(this);
+    const auto draft=Theme::current();
+    connect(job,&QFutureWatcherBase::finished,this,[this,job,draft] {
+        job->deleteLater();
+        m_importing=false;
+        setEnabled(true);
+        const auto current=Theme::current();
+        // 取消对话框或切换草稿后，迟到的导入结果不能修改当前主题。
+        const bool valid=isVisible() && current.dark==draft.dark && current.preset==draft.preset
+            && current.scene.picture.cacheKey()==draft.scene.picture.cacheKey();
+        if (valid && !job->result().isNull()) {
+            auto scene=current.scene;
+            scene.picture=job->result();
+            scene.storedName.clear();
+            Theme::previewScene(scene);
+            sync();
+        }
+        emit importFinished(!job->result().isNull());
+    });
+    job->setFuture(QtConcurrent::run(WorkPools::themes(),SceneStyle::decode,path));
 }
 
 void SceneControls::sync()

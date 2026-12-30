@@ -5,6 +5,7 @@
 namespace SceneRaster {
 // logical 为 Qt 逻辑像素，scale 为窗口当前所在显示器的缩放比。
 QSize target(QSize logical,qreal scale,int limit);
+QImage preview(int preset, const QImage &custom, QSize bounds);
 QImage source(int preset, const QImage &custom = {});
 QImage render(const QImage &source,QSize pixels,QSize logical,bool dark);
 }

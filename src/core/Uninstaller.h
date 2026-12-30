@@ -1,6 +1,7 @@
 #pragma once
 #include <QString>
 #include <QVector>
+#include <atomic>
 
 struct InstalledApp {
     QString name, publisher, version, command, key;
@@ -30,7 +31,9 @@ public:
     ~Session();
     bool start(const InstalledApp &app, bool quiet = false);
     bool finished(quint32 &exitCode);
+    void cancelPending() { m_cancelled=true; }
 private:
+    std::atomic_bool m_cancelled{false};
     bool m_sandbox;
     void *m_handle = nullptr;
 };

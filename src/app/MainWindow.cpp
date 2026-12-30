@@ -1,5 +1,8 @@
 #include <QCoreApplication>
 #include "app/MainWindow.h"
+#include "app/WorkPools.h"
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
 
 #include "app/AppPages.h"
 #include "app/IconProvider.h"
@@ -97,6 +100,7 @@ void MainWindow::switchLanguage()
     prefs.setValue("language", english ? "en" : "zh");
     delete m_content;
     m_registryScanStarted = false;
+    m_search.clear();
     changeLanguage(english);
     buildUi();
     navigateTo(m_currentPage, false);
@@ -163,6 +167,9 @@ void MainWindow::buildUi()
     m_pages->addWidget(m_large);
     m_pages->addWidget(m_uninstall);
     m_pages->addWidget(settings);       // PageSettings
+    Theme::attach(m_titleBar);
+    Theme::attach(m_sidebar);
+    for (int i=0;i<m_pages->count();++i) Theme::attach(m_pages->widget(i));
     body->addWidget(m_pages, 1);
     connect(m_sidebar,&Sidebar::appearanceRequested,this,[this] {
         AppearanceDialog dialog(m_config.appDataDir+"/settings.ini",this);
@@ -205,6 +212,7 @@ void MainWindow::navigateTo(int page, bool recordHistory)
     m_sidebar->setCurrentPage(page);
     updateNavButtons();
 
+    applySearch();
     // 页面首次展示时的惰性初始化（避免启动时同时扫描注册表与检测硬件）。
     if (page == PageRegistry && !m_registryScanStarted) {
         m_registryScanStarted = true;
@@ -244,27 +252,44 @@ void MainWindow::updateNavButtons()
 
 void MainWindow::onSearchChanged(const QString &text)
 {
-    m_cleanPage->setFilterText(text);
-    m_registryPage->setFilterText(text);
-    m_large->filter(text);
-    m_uninstall->filter(text);
-    if (m_currentPage == PageLargeFiles || m_currentPage == PageUninstall) return;
-    if (!text.trimmed().isEmpty() && m_currentPage != PageClean && m_currentPage != PageRegistry) {
+    m_search=text.trimmed();
+    if (!m_search.isEmpty() && m_currentPage!=PageLargeFiles && m_currentPage!=PageUninstall
+        && m_currentPage!=PageClean && m_currentPage!=PageRegistry) {
         navigateTo(PageClean, true);
+    } else applySearch();
+}
+
+void MainWindow::applySearch()
+{
+    // 隐藏页面下次显示时再同步，当前页的可见选择必须立即与搜索词一致。
+    auto *page=m_pages->currentWidget();
+    if (page->property("lastSearch").toString()==m_search) return;
+    page->setProperty("lastSearch",m_search);
+    switch (m_currentPage) {
+    case PageClean: m_cleanPage->setFilterText(m_search); break;
+    case PageRegistry: m_registryPage->setFilterText(m_search); break;
+    case PageLargeFiles: m_large->filter(m_search); break;
+    case PageUninstall: m_uninstall->filter(m_search); break;
+    default: break;
     }
 }
 
 void MainWindow::refreshDiskUsage()
 {
-    if (!m_sidebar) {
-        return;
-    }
-    m_sidebar->setDiskUsage(SystemMetrics::diskUsage(m_config.env.root));
+    if (m_diskPending) return;
+    m_diskPending=true;
+    auto *job=new QFutureWatcher<DiskUsage>(this);
+    connect(job,&QFutureWatcherBase::finished,this,[this,job] {
+        m_diskPending=false;
+        m_sidebar->setDiskUsage(job->result());
+        job->deleteLater();
+    });
+    job->setFuture(QtConcurrent::run(WorkPools::pages(),SystemMetrics::diskUsage,m_config.env.root));
 }
 
 void MainWindow::onCleanCompleted(const HistoryRecord &record)
 {
-    m_history->add(record);
+    WorkPools::history()->start([store=*m_history,record]() mutable { store.add(record); });
     refreshDiskUsage();
     if (m_currentPage == PageHistory) {
         m_historyPage->reload();
@@ -273,7 +298,7 @@ void MainWindow::onCleanCompleted(const HistoryRecord &record)
 
 void MainWindow::onRegistryCompleted(const HistoryRecord &record)
 {
-    m_history->add(record);
+    WorkPools::history()->start([store=*m_history,record]() mutable { store.add(record); });
     if (m_currentPage == PageHistory) {
         m_historyPage->reload();
     }

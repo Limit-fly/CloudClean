@@ -182,24 +182,30 @@ LargeFilesPage::LargeFilesPage(const AppConfig &config, QWidget *parent)
     connect(m_table, &QTreeWidget::itemDoubleClicked, this, &LargeFilesPage::locate);
     connect(m_locate, &QPushButton::clicked, this, &LargeFilesPage::locate);
     connect(m_start, &QPushButton::clicked, this, &LargeFilesPage::scan);
+    // 定时拉取最新计数，不让高频扫描进度挤占 GUI 事件队列。
+    m_progressTimer=new QTimer(this);
+    connect(m_progressTimer,&QTimer::timeout,this,[this] {
+        const auto n=m_progress->count.load();
+        if (n) m_summary->setText(QCoreApplication::translate("CloudClean", "已扫描 %1 个文件").arg(Format::count(n)));
+    });
     connect(&m_worker, &QFutureWatcher<DiskScan>::finished, this, &LargeFilesPage::display);
 }
 
 LargeFilesPage::~LargeFilesPage()
 {
-    m_cancel = true;
-    m_worker.waitForFinished();
+    if (m_progress) m_progress->cancel=true;
 }
 
 void LargeFilesPage::scan()
 {
     if (m_running) {
-        m_cancel = true;
+        m_progress->cancel=true;
         m_start->setEnabled(false);
         return;
     }
     m_running = true;
-    m_cancel = false;
+    m_progress=std::make_shared<ScanProgress>();
+    m_progressTimer->start(150);
     m_usage->setScan({});
     m_table->clear();
     m_start->setText(QCoreApplication::translate("CloudClean", "停止扫描"));
@@ -207,17 +213,15 @@ void LargeFilesPage::scan()
     m_pick->setProperty("available", m_pick->isEnabled());
     m_pick->setEnabled(false);
     m_threshold->setEnabled(false);
-    m_worker.setFuture(QtConcurrent::run([this, dir = m_path, mb = m_threshold->value()] {
-        return LargeFiles::scan(dir, quint64(mb) * 1024 * 1024, 500, m_cancel, [this](quint64 n) {
-            QMetaObject::invokeMethod(this, [this, n] {
-                if (m_running) m_summary->setText(QCoreApplication::translate("CloudClean", "已扫描 %1 个文件").arg(Format::count(n)));
-            }, Qt::QueuedConnection);
-        });
+    m_worker.setFuture(QtConcurrent::run([state=m_progress,dir=m_path,mb=m_threshold->value()] {
+        return LargeFiles::scan(dir,quint64(mb)*1024*1024,500,state->cancel,
+                                [state](quint64 n) { state->count=n; });
     }));
 }
 
 void LargeFilesPage::display()
 {
+    m_progressTimer->stop();
     m_running = false;
     m_pick->setEnabled(m_pick->property("available").toBool());
     m_threshold->setEnabled(true);
@@ -225,11 +229,15 @@ void LargeFilesPage::display()
     m_start->setText(QCoreApplication::translate("CloudClean", "开始扫描"));
     const auto result = m_worker.result();
     m_usage->setScan(result);
-    m_table->setSortingEnabled(false);
+    QList<QTreeWidgetItem *> rows;
+    rows.reserve(result.largest.size());
     for (const auto &file : result.largest)
-        new SizeRow(m_table, {QFileInfo(file.path).fileName(), {}, QDir::toNativeSeparators(file.path)}, 1, file.bytes);
+        rows.append(new SizeRow(nullptr, {QFileInfo(file.path).fileName(), {}, QDir::toNativeSeparators(file.path)}, 1, file.bytes));
+    // 一次插入所有行，避免逐项通知视图和重复排序。
+    m_table->setSortingEnabled(false);
+    m_table->header()->setSortIndicator(1,Qt::DescendingOrder);
+    m_table->addTopLevelItems(rows);
     m_table->setSortingEnabled(true);
-    m_table->sortItems(1, Qt::DescendingOrder);
     filter(m_filter);
     m_summary->setText((result.canceled ? QCoreApplication::translate("CloudClean", "已停止：") : QString())
         + QCoreApplication::translate("CloudClean", "扫描 %1 个文件 · 符合 %2 个 · 列出 %3 个 · 跳过 %4 个链接或不可访问项")
@@ -263,7 +271,7 @@ void LargeFilesPage::locate()
 }
 
 UninstallPage::UninstallPage(const AppConfig &config, QWidget *parent)
-    : QWidget(parent), m_session(config.sandbox), m_sandbox(config.sandbox)
+    : QWidget(parent), m_session(std::make_shared<Uninstaller::Session>(config.sandbox)), m_sandbox(config.sandbox)
 {
     auto *bar = header(this, QCoreApplication::translate("CloudClean", "软件卸载"),
         QCoreApplication::translate("CloudClean", "点击任意列勾选软件，再次点击取消。卸载前将逐项确认。系统组件和更新不列出，灰色条目请使用 Windows 设置。"));
@@ -327,7 +335,7 @@ UninstallPage::UninstallPage(const AppConfig &config, QWidget *parent)
     m_timer = new QTimer(this);
     connect(m_timer, &QTimer::timeout, this, [this] {
         quint32 code = 0;
-        if (!m_session.finished(code)) return;
+        if (!m_session->finished(code)) return;
         m_timer->stop();
         m_outcome = QCoreApplication::translate("CloudClean", "%1 的卸载程序已退出，代码 %2。请核对刷新后的列表。")
                         .arg(m_queue.at(m_index++).name).arg(code);
@@ -338,6 +346,11 @@ UninstallPage::UninstallPage(const AppConfig &config, QWidget *parent)
         if (code != 0) m_queue.clear();
         next();
     });
+}
+
+UninstallPage::~UninstallPage()
+{
+    m_session->cancelPending();
 }
 
 void UninstallPage::ensureLoaded()
@@ -567,16 +580,30 @@ void UninstallPage::next()
         refresh();
         return;
     }
-    if (quiet && AppResidue::running(app)) {
-        MessageDialog::info(this, app.name, QCoreApplication::translate("CloudClean", "程序仍在运行，请完全退出后重试。"));
+    // 仅在用户逐项确认后启动。重新枚举、进程检查和 Shell 调用均可能等待系统响应。
+    enum class Launch { Started, Busy, Failed };
+    auto *job=new QFutureWatcher<Launch>(this);
+    connect(job,&QFutureWatcherBase::finished,this,[this,job,name=app.name] {
+        job->deleteLater();
+        if (job->result()==Launch::Started) {
+            m_timer->start(500);
+            return;
+        }
+        if (job->result()==Launch::Busy)
+            MessageDialog::info(this,name,QCoreApplication::translate("CloudClean", "程序仍在运行，请完全退出后重试。"));
+        else m_outcome=QCoreApplication::translate("CloudClean", "启动取消、无法跟踪进程或注册信息已变更，队列已停止。");
         refresh();
-        return;
-    }
-    if (!m_session.start(app, quiet)) {
-        m_outcome = QCoreApplication::translate("CloudClean", "启动取消、无法跟踪进程或注册信息已变更，队列已停止。");
-        refresh();
-        return;
-    }
+    });
     m_summary->setText(QCoreApplication::translate("CloudClean", "正在等待 %1 的卸载程序退出…").arg(app.name));
-    m_timer->start(500);
+    job->setFuture(QtConcurrent::run([session=m_session,app,quiet] {
+        if (quiet && AppResidue::running(app)) return Launch::Busy;
+#ifdef Q_OS_WIN
+        const auto com=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
+#endif
+        const auto started=session->start(app,quiet);
+#ifdef Q_OS_WIN
+        if (SUCCEEDED(com)) CoUninitialize();
+#endif
+        return started ? Launch::Started : Launch::Failed;
+    }));
 }

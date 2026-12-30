@@ -1,5 +1,8 @@
 #include <QCoreApplication>
 #include "ui/HardwareOverviewWidget.h"
+#include "app/WorkPools.h"
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
 
 #include "app/IconProvider.h"
 #include "app/Theme.h"
@@ -205,6 +208,8 @@ void HardwareOverviewWidget::setInfo(const HardwareInfo &info, qint64 elapsedMs)
     m_info = info;
     m_hasInfo = true;
     m_elapsedMs = elapsedMs;
+    ++m_generation;
+    m_sampling=false;
     m_cpuBaseline = false;
     m_cpuMeter = SystemMetrics();
 
@@ -279,25 +284,38 @@ void HardwareOverviewWidget::rebuildRows()
 
 void HardwareOverviewWidget::refreshLive()
 {
-    if (!m_hasInfo) {
-        return;
-    }
-    const double cpu = m_cpuMeter.cpuPercent();
-    if (m_cpuBaseline) {
-        m_cpuValue->setText(QStringLiteral("%1%").arg(qRound(cpu)));
-        m_cpuBar->setValue(cpu);
-    } else {
-        // 第一次调用只记录时间基线，下一秒才有可用的差值。
-        m_cpuBaseline = true;
-    }
-
-    const double memPercent = SystemMetrics::memoryPercent();
-    quint64 total = 0, available = 0;
-    SystemMetrics::memoryBytes(&total, &available);
-    const quint64 used = total >= available ? total - available : 0;
-    m_memValue->setText(QStringLiteral("%1%").arg(qRound(memPercent)));
-    m_memBar->setValue(memPercent);
-    m_memSub->setText(QCoreApplication::translate("CloudClean", "已用 %1 / 共 %2").arg(Format::bytes(used), Format::bytes(total)));
+    if (!m_hasInfo || m_sampling) return;
+    m_sampling=true;
+    struct Sample {
+        SystemMetrics meter;
+        double cpu=0, memory=0;
+        quint64 total=0, available=0;
+    };
+    auto *job=new QFutureWatcher<Sample>(this);
+    connect(job,&QFutureWatcherBase::finished,this,[this,job,generation=m_generation] {
+        job->deleteLater();
+        if (generation!=m_generation) return;
+        m_sampling=false;
+        const auto sample=job->result();
+        m_cpuMeter=sample.meter;
+        if (m_cpuBaseline) {
+            m_cpuValue->setText(QStringLiteral("%1%").arg(qRound(sample.cpu)));
+            m_cpuBar->setValue(sample.cpu);
+        }
+        m_cpuBaseline=true;
+        const auto used=sample.total>=sample.available ? sample.total-sample.available : 0;
+        m_memValue->setText(QStringLiteral("%1%").arg(qRound(sample.memory)));
+        m_memBar->setValue(sample.memory);
+        m_memSub->setText(QCoreApplication::translate("CloudClean", "已用 %1 / 共 %2").arg(Format::bytes(used),Format::bytes(sample.total)));
+    });
+    // 基线按值往返，不与 UI 线程共享采样器。旧检测的结果不能覆盖新的基线。
+    job->setFuture(QtConcurrent::run(WorkPools::pages(),[meter=m_cpuMeter] {
+        Sample result{meter};
+        result.cpu=result.meter.cpuPercent();
+        SystemMetrics::memoryBytes(&result.total,&result.available);
+        result.memory=result.total ? 100.*(1.-double(result.available)/result.total) : 0.;
+        return result;
+    }));
 }
 
 void HardwareOverviewWidget::updateFooter()

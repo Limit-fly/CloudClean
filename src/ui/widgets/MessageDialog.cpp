@@ -14,6 +14,7 @@ MessageDialog::MessageDialog(QWidget *parent, const QString &title, const QStrin
                              const QString &cancelText)
     : QDialog(parent)
 {
+    Theme::attach(this);
     setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint);
     setAttribute(Qt::WA_TranslucentBackground, true);
     setModal(true);

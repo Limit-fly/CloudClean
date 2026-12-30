@@ -43,7 +43,8 @@ private:
     HardwareInfo m_info;
     bool m_hasInfo = false;
     qint64 m_elapsedMs = 0;
-    bool m_cpuBaseline = false;
+    bool m_cpuBaseline = false, m_sampling = false;
+    quint64 m_generation=0;
 
     QLabel *m_titleLabel = nullptr;
     QLabel *m_chipLabel = nullptr;

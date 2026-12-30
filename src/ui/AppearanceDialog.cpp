@@ -19,7 +19,8 @@
 #include <QSlider>
 #include <QTabWidget>
 #include <QVBoxLayout>
-#include <QImageReader>
+#include "app/WorkPools.h"
+#include "ui/widgets/SceneRaster.h"
 #include <QPixmapCache>
 
 namespace {
@@ -39,15 +40,18 @@ public:
     {
         const auto cacheKey="scene-thumb-"+QString::number(id);
         if (id>=Theme::traditionalCount && !QPixmapCache::find(cacheKey,&scene)) {
-            // 缩略图按所需尺寸解码，打开设置时无需同时载入八张大图。
-            QImageReader reader(":/brand/scenes/"+QString::number(id)+".jpg");
-            reader.setScaledSize(reader.size().scaled(360,180,Qt::KeepAspectRatio));
-            scene=QPixmap::fromImage(reader.read());
-            if (!scene.isNull()) QPixmapCache::insert(cacheKey,scene);
+            auto *job=new QFutureWatcher<QImage>(this);
+            connect(job,&QFutureWatcherBase::finished,this,[this,job,cacheKey] {
+                scene=QPixmap::fromImage(job->result());
+                job->deleteLater();
+                if (!scene.isNull()) QPixmapCache::insert(cacheKey,scene);
+                update();
+            });
+            job->setFuture(QtConcurrent::run(WorkPools::themes(),SceneRaster::preview,id,QImage(),QSize(360,180)));
         }
         setObjectName("preset"+QString::number(id));
         setCheckable(true);
-        setMinimumSize(153,scene.isNull()?100:72);
+        setMinimumSize(153,id<Theme::traditionalCount?100:72);
         setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
         setCursor(Qt::PointingHandCursor);
         setAccessibleName(Theme::series(id)+" "+text());
@@ -74,7 +78,7 @@ public:
         const auto content=box.adjusted(10,0,-6,-8);
         p.setPen(Qt::white);
         QFont font=p.font(); font.setPixelSize(11); p.setFont(font);
-        if (scene.isNull()) {
+        if (id<Theme::traditionalCount) {
             p.setPen(QColor(255,255,255,72));
             font.setBold(true); font.setPixelSize(52); p.setFont(font);
             p.drawText(content,Qt::AlignRight|Qt::AlignVCenter,QString(QChar('A'+id)));
@@ -102,6 +106,7 @@ public:
 
 AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QDialog(parent)
 {
+    Theme::attach(this);
     setWindowTitle(QCoreApplication::translate("CloudClean","外观设置"));
     setMinimumWidth(788);
     const auto initial = Theme::current();
@@ -207,7 +212,7 @@ AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QD
     };
     sync();
     // 深浅各自维护草稿。只在点“应用主题”时写入，切换标签和预览均可撤销。
-    m_modes[!initial.dark]=Theme::profile(settings,!initial.dark);
+    m_modes[!initial.dark]=Theme::profile(settings,!initial.dark,false);
     m_modes[initial.dark]=initial;
     for (int i=0;i<2;++i) {
         m_tabs[i][0].dark=m_tabs[i][1].dark=bool(i);
@@ -267,10 +272,41 @@ AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QD
     // 关闭窗口或取消时还原完整配色，只有明确点击应用才保存。
     connect(cancel,&QPushButton::clicked,this,&QDialog::reject);
     m_save=save;
+    connect(controls,&SceneControls::importStarted,this,[=] {
+        for (auto *widget:QList<QWidget *>{save,dark,tabs,reset}) widget->setEnabled(false);
+    });
+    connect(controls,&SceneControls::importFinished,this,[=] {
+        for (auto *widget:QList<QWidget *>{save,dark,tabs,reset}) widget->setEnabled(true);
+    });
     connect(save,&QPushButton::clicked,this,&AppearanceDialog::accept);
     m_settings=settings;
     m_original[0]=m_modes[0].scene.storedName;
     m_original[1]=m_modes[1].scene.storedName;
+    // 另一种模式可能保存了 4K 图片。立即显示其配色，后台解码后仅补齐仍引用同一副本的草稿。
+    const bool alternate=!initial.dark;
+    const auto name=m_original[alternate];
+    if (!name.isEmpty()) {
+        auto *job=new QFutureWatcher<Theme::Options>(this);
+        connect(job,&QFutureWatcherBase::finished,this,[=] {
+            job->deleteLater();
+            if (m_saving || !isVisible()) return;
+            const auto scene=job->result().scene;
+            auto merge=[&](Theme::Options &o) {
+                if (o.scene.storedName!=name) return;
+                o.scene.picture=scene.picture;
+                o.scene.storedName=scene.storedName;
+            };
+            merge(m_modes[alternate]);
+            for (auto &tab:m_tabs[alternate]) merge(tab);
+            auto draft=Theme::current();
+            if (draft.dark==alternate && draft.scene.storedName==name) {
+                merge(draft);
+                Theme::previewScene(draft.scene);
+                controls->sync();
+            }
+        });
+        job->setFuture(QtConcurrent::run(WorkPools::themes(),Theme::profile,settings,alternate,true));
+    }
     connect(this,&QDialog::rejected,this,[=]{ Theme::apply(initial); });
 }
 
@@ -281,13 +317,13 @@ void AppearanceDialog::reject()
 
 void AppearanceDialog::accept()
 {
-    if (m_saving) return;
+    if (m_saving || !m_save->isEnabled()) return;
     m_saving=true;
     setEnabled(false);
     m_save->setText(QCoreApplication::translate("CloudClean","正在保存…"));
     const auto current=Theme::current();
     const auto alternate=m_modes[!current.dark];
-    using Saved=std::optional<Theme::Options>;
+    using Saved=std::optional<QPair<Theme::Options,QString>>;
     auto *job=new QFutureWatcher<Saved>(this);
     connect(job,&QFutureWatcherBase::finished,this,[this,job] {
         const auto saved=job->result();
@@ -302,12 +338,18 @@ void AppearanceDialog::accept()
         }
         // 图片写入成功后关闭预览，整个程序只在最终确认时换肤一次。
         hide();
-        Theme::apply(*saved);
+        Theme::apply(saved->first,saved->second);
         QDialog::accept();
     });
     // 图像编码和配置落盘均在后台。仅在配置提交后删除不再使用的副本。
-    job->setFuture(QtConcurrent::run([selected=current, other=alternate, file=m_settings,
+    job->setFuture(QtConcurrent::run(WorkPools::themes(),[selected=current, other=alternate, file=m_settings,
                                       oldDay=m_original[0],oldNight=m_original[1]]() mutable -> Saved {
+        // 快速确认时，备用模式的后台预读可能还未完成。
+        if (!selected.scene.storedName.isEmpty() && selected.scene.picture.isNull()) {
+            const auto saved=Theme::profile(file,selected.dark).scene;
+            if (selected.scene.storedName!=saved.storedName || saved.picture.isNull()) return {};
+            selected.scene.picture=saved.picture;
+        }
         const bool newImage=selected.scene.storedName.isEmpty();
         if (!selected.scene.stage(file) || !other.scene.stage(file)) {
             if (newImage) SceneStyle::discard(file,selected.scene.storedName);
@@ -316,6 +358,6 @@ void AppearanceDialog::accept()
         if (!Theme::writeProfiles(file,selected,other)) return {};
         for (const auto &old:{oldDay,oldNight})
             if (old!=selected.scene.storedName && old!=other.scene.storedName) SceneStyle::discard(file,old);
-        return selected;
+        return qMakePair(selected,Theme::compile(selected));
     }));
 }

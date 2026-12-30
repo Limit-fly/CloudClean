@@ -180,7 +180,7 @@ Uninstaller::Session::~Session()
 bool Uninstaller::Session::start(const InstalledApp &app, bool quiet)
 {
 #ifdef Q_OS_WIN
-    if (m_handle || m_sandbox) return false;
+    if (m_handle || m_sandbox || m_cancelled) return false;
     const auto command = commandFor(app, quiet);
     if (!command.valid() || !FileSafety::plainPath(QDir::fromNativeSeparators(command.program))
         || !QFileInfo(command.program).isFile()) return false;
@@ -196,7 +196,8 @@ bool Uninstaller::Session::start(const InstalledApp &app, bool quiet)
     info.lpFile = reinterpret_cast<LPCWSTR>(command.program.utf16());
     info.lpParameters = reinterpret_cast<LPCWSTR>(command.arguments.utf16());
     info.nShow = SW_SHOWNORMAL;
-    if (!ShellExecuteExW(&info) || !info.hProcess) return false;
+    // 后台线程重新验证后才允许启动。页面关闭时丢弃尚未执行的请求。
+    if (m_cancelled || !ShellExecuteExW(&info) || !info.hProcess) return false;
     m_handle = info.hProcess;
     return true;
 #else
