@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include "ui/RemovalDialog.h"
 #include "ui/widgets/MessageDialog.h"
+#include "ui/widgets/DialogHeading.h"
 #include "core/Format.h"
 #include <QtConcurrent/QtConcurrentRun>
 #include <QHeaderView>
@@ -21,6 +22,7 @@ RemovalDialog::RemovalDialog(const InstalledApp &app, bool force, const QString 
     auto *box = new QVBoxLayout(this);
     box->setContentsMargins(24,20,24,20);
     box->setSpacing(12);
+    box->addLayout(DialogHeading::create(this,windowTitle(),force ? "alert" : "clean"));
     m_hint = new QLabel(QCoreApplication::translate("CloudClean", "正在检查专用目录和注册表引用…"));
     m_hint->setTextFormat(Qt::PlainText);
     m_hint->setWordWrap(true);
@@ -32,7 +34,7 @@ RemovalDialog::RemovalDialog(const InstalledApp &app, bool force, const QString 
     m_tree->header()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_tree->setColumnWidth(0,148);
     m_tree->setColumnWidth(2,156);
-    Theme::set(m_tree,"QTreeWidget::item{height:30px;}");
+    Theme::set(m_tree,"QTreeWidget::item{height:34px; padding:0 6px;}");
     box->addWidget(m_tree,3);
     m_detail = new QPlainTextEdit;
     m_detail->setReadOnly(true);

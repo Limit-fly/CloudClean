@@ -9,7 +9,6 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QMenu>
-#include <QLineEdit>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QTabWidget>
@@ -157,7 +156,6 @@ LargeFilesPage::LargeFilesPage(const AppConfig &config, QWidget *parent)
     m_threshold = FieldControls::number();
     minimum->setBuddy(m_threshold);
     m_threshold->setAccessibleName(minimum->text()+" (MB)");
-    ContextMenus::attach(m_threshold->findChild<QLineEdit *>());
     m_threshold->setRange(1, 1048576);
     m_threshold->setValue(100);
     m_threshold->setSuffix(" MB");
@@ -465,10 +463,10 @@ void UninstallPage::showContextMenu(const QPoint &position)
         if (!InstallDetails::canOpen(folder) || !QDesktopServices::openUrl(QUrl::fromLocalFile(folder)))
             MessageDialog::info(this,title,QCoreApplication::translate("CloudClean","无法打开安装目录，请检查路径是否存在。"));
     });
-    auto *copy=menu->addAction(QCoreApplication::translate("CloudClean","复制安装路径"));
+    auto *copy=menu->addAction(Theme::icon("copy",16,Theme::kPrimary),QCoreApplication::translate("CloudClean","复制安装路径"));
     copy->setEnabled(!folder.isEmpty());
     connect(copy,&QAction::triggered,this,[folder]{ QApplication::clipboard()->setText(QDir::toNativeSeparators(folder)); });
-    auto *copyName=menu->addAction(QCoreApplication::translate("CloudClean","复制软件名称"));
+    auto *copyName=menu->addAction(Theme::icon("apps",16,Theme::kPrimary),QCoreApplication::translate("CloudClean","复制软件名称"));
     connect(copyName,&QAction::triggered,this,[name]{ QApplication::clipboard()->setText(name); });
     menu->popup(m_table->viewport()->mapToGlobal(position));
 }

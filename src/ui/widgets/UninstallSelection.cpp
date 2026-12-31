@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "ui/widgets/UninstallSelection.h"
-#include "app/Theme.h"
+#include "ui/widgets/ControlStyle.h"
 #include "ui/widgets/UninstallIcons.h"
 #include <QApplication>
 #include <QKeyEvent>
@@ -21,28 +21,6 @@ bool toggle(QTreeWidget *table,const QModelIndex &index)
     if (!table->isEnabled()) return false;
     return table->model()->setData(first,state.toInt()==Qt::Checked ? Qt::Unchecked : Qt::Checked,
                                    Qt::CheckStateRole);
-}
-
-// 不依赖 Windows 原生复选框颜色。空框始终为白色，在浅色表格上用深色描边。
-QIcon checkIcon(bool checked,const QColor &accent,bool dark,qreal scale)
-{
-    QPixmap pixels(QSize(boxSize,boxSize)*scale);
-    pixels.setDevicePixelRatio(scale);
-    pixels.fill(Qt::transparent);
-    QPainter p(&pixels);
-    p.setRenderHint(QPainter::Antialiasing);
-    p.setBrush(checked ? accent : QColor(Qt::white));
-    p.setPen(QPen(dark ? QColor(Qt::white) : checked ? accent : QColor("#50617A"),1.5));
-    p.drawRoundedRect(QRectF(1,1,16,16),4,4);
-    if (checked) {
-        p.setPen(QPen(dark ? QColor("#09172E") : QColor(Qt::white),2.3,
-                      Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
-        p.drawPolyline(QPolygonF{{4.6,9.1},{7.6,12.1},{13.5,5.9}});
-    }
-    p.end();
-    QIcon icon(pixels);
-    icon.addPixmap(pixels,QIcon::Selected);
-    return icon;
 }
 
 // 有些运行库没有独立图标。用软件名称生成稳定的首字标记，不依赖安装顺序。
@@ -82,7 +60,8 @@ public:
         painter->setClipRect(opt.rect, Qt::IntersectClip);
         const auto state = index.data(Qt::CheckStateRole);
         if (state.isValid())
-            m_icons[state.toInt() == Qt::Checked].paint(painter, area.left(), area.center().y()-8, boxSize, boxSize);
+            ControlStyle::drawCheck(*painter,QRect(area.left(),area.center().y()-8,boxSize,boxSize),
+                                    static_cast<Qt::CheckState>(state.toInt()),opt.state);
         const QRect target(area.left()+26, area.center().y()-9, 20, 20);
         const auto icon = m_loader->request(index.data(UninstallIcons::SourceRole).toStringList());
         if (icon.isNull()) drawInitial(painter, target, opt.text.isEmpty() ? QStringLiteral("?") : opt.text);
@@ -115,25 +94,11 @@ protected:
         option->features.setFlag(QStyleOptionViewItem::HasCheckIndicator,false);
         option->features.setFlag(QStyleOptionViewItem::HasDecoration,true);
         option->decorationSize=QSize(49,20);
-        const auto accent=Theme::primary();
-        const bool dark=Theme::current().dark;
-        const auto scale=m_view->devicePixelRatioF();
-        if (scale!=m_scale || accent!=m_accent || dark!=m_dark) {
-            m_scale=scale;
-            m_accent=accent;
-            m_dark=dark;
-            m_icons[0]=checkIcon(false,accent,dark,scale);
-            m_icons[1]=checkIcon(true,accent,dark,scale);
-        }
         option->icon=QIcon();
     }
 private:
     QTreeWidget *m_view;
     UninstallIcons *m_loader;
-    mutable QIcon m_icons[2];
-    mutable QColor m_accent;
-    mutable qreal m_scale=0;
-    mutable bool m_dark=false;
 };
 }
 

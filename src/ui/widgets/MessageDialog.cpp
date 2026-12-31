@@ -1,12 +1,15 @@
 #include "ui/widgets/ContextMenus.h"
 #include "app/Theme.h"
 #include "ui/widgets/MessageDialog.h"
+#include "ui/widgets/DialogHeading.h"
 
 #include <QFrame>
 #include <QGraphicsDropShadowEffect>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QPlainTextEdit>
+#include <QScreen>
 #include <QVBoxLayout>
 
 MessageDialog::MessageDialog(QWidget *parent, const QString &title, const QString &headline,
@@ -16,6 +19,7 @@ MessageDialog::MessageDialog(QWidget *parent, const QString &title, const QStrin
 {
     Theme::attach(this);
     setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint);
+    setWindowTitle(title);
     setAttribute(Qt::WA_TranslucentBackground, true);
     setModal(true);
 
@@ -37,11 +41,7 @@ MessageDialog::MessageDialog(QWidget *parent, const QString &title, const QStrin
     layout->setContentsMargins(28, 26, 28, 22);
     layout->setSpacing(12);
 
-    auto *titleLabel = new QLabel(title, card);
-    titleLabel->setWordWrap(true);
-    titleLabel->setTextFormat(Qt::PlainText);
-    Theme::set(titleLabel,QStringLiteral("color: #1F1F1F; font-size: 18px; font-weight: 700; background: transparent;"));
-    layout->addWidget(titleLabel);
+    layout->addLayout(DialogHeading::create(card,title,withCancel ? "alert" : "info"));
 
     auto addText = [&](const QString &text, const QString &style) {
         auto *label = new QLabel(text, card);
@@ -56,7 +56,25 @@ MessageDialog::MessageDialog(QWidget *parent, const QString &title, const QStrin
     if (!headline.isEmpty()) {
         addText(headline, QStringLiteral("color: #2B2B2F; font-size: 14px; font-weight: 600;"));
     }
-    if (!details.isEmpty()) {
+    // 命令行和路径可能没有断词位置。长明细允许滚动、键盘全选和复制，不截断原文。
+    const int bodyWidth=490-36-56-2;
+    const int maxBody=qBound(112,screen()->availableGeometry().height()/3,260);
+    bool longText=details.size()>1200 || details.count('\n')>9;
+    if (!longText) {
+        const auto bounds=fontMetrics().boundingRect(QRect(0,0,bodyWidth,maxBody),Qt::TextWordWrap,details);
+        longText=bounds.width()>bodyWidth || bounds.height()>maxBody;
+    }
+    if (longText) {
+        auto *body=new QPlainTextEdit(card);
+        body->setObjectName("dialogDetails");
+        body->setReadOnly(true);
+        body->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+        body->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        body->setPlainText(details);
+        body->setFixedHeight(maxBody);
+        ContextMenus::attach(body);
+        layout->addWidget(body);
+    } else if (!details.isEmpty()) {
         addText(details, QStringLiteral("color: #66666B; font-size: 13px;"));
     }
 
@@ -91,7 +109,10 @@ void MessageDialog::centerOnParent(QWidget *parent)
     adjustSize();
     if (parent && parent->window()) {
         const QRect g = parent->window()->frameGeometry();
-        move(g.center().x() - width() / 2, g.center().y() - height() / 2);
+        const auto bounds=parent->screen()->availableGeometry();
+        const auto centered=g.center()-rect().center();
+        move(qBound(bounds.left(),centered.x(),qMax(bounds.left(),bounds.right()-width()+1)),
+             qBound(bounds.top(),centered.y(),qMax(bounds.top(),bounds.bottom()-height()+1)));
     }
 }
 

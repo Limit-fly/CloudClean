@@ -3,6 +3,7 @@
 #include "app/Theme.h"
 #include "core/UpdateJob.h"
 #include "ui/widgets/MessageDialog.h"
+#include "ui/widgets/DialogHeading.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QDesktopServices>
@@ -30,7 +31,10 @@ public:
         auto *layout=new QVBoxLayout(this);
         layout->setContentsMargins(24,22,24,20);
         layout->setSpacing(16);
+        layout->addLayout(DialogHeading::create(this,windowTitle(),"download"));
         m_text=new QLabel(this);
+        m_text->setObjectName("downloadStatus");
+        m_text->setTextFormat(Qt::PlainText);
         m_text->setWordWrap(true);
         m_bar=new QProgressBar(this);
         m_bar->setTextVisible(false);

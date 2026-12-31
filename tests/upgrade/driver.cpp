@@ -35,7 +35,7 @@ int main(int argc, char **argv)
     bool progressShown = false;
     QObject::connect(job,&UpdateJob::preparing,&app,[&] {
         auto *dialog=panel.findChild<QDialog *>("downloadDialog");
-        auto *label=dialog ? dialog->findChild<QLabel *>() : nullptr;
+        auto *label=dialog ? dialog->findChild<QLabel *>("downloadStatus") : nullptr;
         progressShown=consent && label && label->isVisible() && !label->text().isEmpty();
         qWarning()<<"Download verified, preparing" << progressShown;
     });

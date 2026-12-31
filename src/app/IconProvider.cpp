@@ -68,6 +68,12 @@ const QHash<QString, QString> &svgFragments()
         {QStringLiteral("copy"),
          QStringLiteral("<rect x=\"9\" y=\"9\" width=\"11\" height=\"11\" rx=\"2\"/>"
                         "<path d=\"M5.5 15V6.5c0-1 .8-1.8 1.8-1.8H15\"/>")},
+        {"undo", "<path d='M9 5L4 10l5 5M4 10h10a6 6 0 0 1 6 6v2'/>"},
+        {"redo", "<path d='M15 5l5 5-5 5m5-5H10a6 6 0 0 0-6 6v2'/>"},
+        {"cut", "<circle cx='6' cy='6' r='3'/><circle cx='6' cy='18' r='3'/><path d='M8 8l12 12M8 16L20 4'/>"},
+        {"paste", "<rect x='8' y='3' width='8' height='5' rx='2'/><path d='M8 5H5v16h14V5h-3M9 13h6m-6 4h4'/>"},
+        {"selectAll", "<path d='M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5M8 12l3 3 5-6'/>"},
+        {"download", "<path d='M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4'/>"},
         {QStringLiteral("min"), QStringLiteral("<path d=\"M5 12h14\"/>")},
         {QStringLiteral("max"), QStringLiteral("<rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"1.5\"/>")},
         {QStringLiteral("close"), QStringLiteral("<path d=\"M6 6l12 12M18 6L6 18\"/>")},

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "app/Theme.h"
+#include "app/ControlRules.h"
+#include <cmath>
 #include "app/IconProvider.h"
 #include <QPushButton>
 #include <QLabel>
@@ -64,11 +66,33 @@ QColor paper() { return active.dark ? mix("#171D2B",Theme::header(),14) : QColor
 QColor canvas() { return active.dark ? mix("#0B111E",Theme::header(),9) : QColor(preset().canvas); }
 QColor text() { return active.dark ? "#EDF4FF" : "#16273E"; }
 QColor accent() { return active.accent.isValid() ? active.accent : QColor(preset().accent); }
-QColor action() {
-    QColor c = accent();
-    while (qGray(c.rgb()) > 119) c = c.darker(108);
+// 按线性 sRGB 亮度约束前景和底色。单纯的灰度阈值会放过饱和的亮绿、红色。
+double lightness(const QColor &color)
+{
+    const auto linear=[](double v) {
+        return v<=.04045 ? v/12.92 : std::pow((v+.055)/1.055,2.4);
+    };
+    return .2126*linear(color.redF())+.7152*linear(color.greenF())+.0722*linear(color.blueF());
+}
+QColor darken(QColor c,double limit)
+{
+    while (lightness(c)>limit) c=c.darker(106);
     return c;
 }
+struct AccentColors { QColor source,button,day,night; };
+const AccentColors &colors()
+{
+    // 编译样式与列表绘制使用不同线程。每次更改强调色只计算一次对比度。
+    thread_local AccentColors cached;
+    const auto c=accent();
+    if (cached.source!=c) {
+        cached={c,darken(c,.16),darken(c,.115),c};
+        while (lightness(cached.night)<.52) cached.night=mix(cached.night,Qt::white,14);
+    }
+    return cached;
+}
+QColor action() { return colors().button; }
+QColor muted() { return active.dark ? QColor("#9CAEC6") : QColor("#566A82"); }
 
 // 全局及局部样式共用语义颜色。保留未着色的样式源，可原位换肤，不重建列表或清空选择。
 QString mapped(QString source)
@@ -113,7 +137,9 @@ QString mapped(QString source)
     out += source.mid(last);
     static const QRegularExpression radius(R"(border-radius:\s*(?:10|12|14|16|17|18|19)px)");
     out.replace(radius,"border-radius: "+QString::number(Theme::corners())+"px");
-    return out.replace("%CANVAS%",canvas().name()).replace("%BUTTON%",action().name());
+    return out.replace("%CANVAS%",canvas().name()).replace("%BUTTON%",action().name())
+        .replace("%MUTED%",muted().name()).replace("%ACCENT%",Theme::primary().name())
+        .replace("%SCROLL%",mix(muted(),Theme::primary(),32).name());
 }
 }
 
@@ -162,15 +188,12 @@ QColor Theme::header(bool right)
 {
     QColor c = active.header.isValid() ? active.header : QColor(right ? preset().right : preset().left);
     if (right && active.header.isValid()) c = mix(c,action(),36);
-    while (qGray(c.rgb())>122) c = c.darker(108);
+    c=darken(c,.145);
     return active.dark ? mix(c,"#0A1020",38) : c;
 }
 QColor Theme::primary()
 {
-    if (!active.dark) return action();
-    QColor c = accent();
-    while (qGray(c.rgb()) < 174) c = mix(c,Qt::white,18);
-    return c;
+    return active.dark ? colors().night : colors().day;
 }
 QColor Theme::ink(const QColor &base)
 {
@@ -179,7 +202,7 @@ QColor Theme::ink(const QColor &base)
     if (hex=="#E0343C" || hex=="#84282D") return header();
     if (hex=="#F46A6E" || hex=="#B0262E") return header(true);
     if (hex=="#D7353D" || hex=="#C93038" || hex=="#AD343A") return action().darker(117);
-    if (hex=="#F25555") return action().lighter(108);
+    if (hex=="#F25555") return action().darker(108);
     if (hex=="#F3B4B4") return mix(action(),paper(),active.dark?40:54);
     if (hex=="#F7F7F8") return active.dark ? mix(paper(),canvas(),54) : QColor(preset().side);
     if (hex=="#FFFFFF") return paper();
@@ -190,9 +213,9 @@ QColor Theme::ink(const QColor &base)
     if (hex=="#2FA36B") return active.dark ? QColor("#68D5A6") : base;
     const int y = qGray(base.rgb());
     if (y < 56) return text();
-    if (dynamic() && y < 185) return active.dark ? "#E3ECFB" : "#263750";
+    if (dynamic() && y < 185) return active.dark ? "#F1F5FF" : "#1C2C42";
     if (y < 112) return active.dark ? "#C5CFDF" : "#425268";
-    if (y < 185) return active.dark ? "#9AAAC0" : "#61738A";
+    if (y < 185) return muted();
     if (y < 224) return active.dark ? "#52637C" : "#ABBBCC";
     if (y < 241) return active.dark ? "#334157" : "#DAE4EA";
     return mix(paper(),primary(),active.dark?9:5);
@@ -388,6 +411,12 @@ void Theme::apply(const Options &options,const QString &prepared)
     pal.setColor(QPalette::Text,text());
     pal.setColor(QPalette::Highlight,action());
     pal.setColor(QPalette::HighlightedText,Qt::white);
+    pal.setColor(QPalette::PlaceholderText,muted());
+    pal.setColor(QPalette::ToolTipBase,paper());
+    pal.setColor(QPalette::ToolTipText,text());
+    pal.setColor(QPalette::Link,primary());
+    for (auto role:{QPalette::WindowText,QPalette::ButtonText,QPalette::Text})
+        pal.setColor(QPalette::Disabled,role,muted());
     if (pal!=qApp->palette()) qApp->setPalette(pal);
 
     // QApplication::setStyleSheet 会同步重排所有隐藏页面。仅刷新可见的独立区域。
@@ -475,7 +504,8 @@ void Theme::save(const QString &file,const Options &o)
 QString Theme::styleSheet()
 {
     return QStringLiteral("QWidget#rootWindow { background: palette(window); }"
-                          "QToolTip { background: palette(highlight); color: white; padding: 6px; }");
+                          "QToolTip { background: palette(tool-tip-base); color: palette(tool-tip-text);"
+                          "border: 1px solid palette(mid); border-radius: 6px; padding: 6px 9px; }");
 }
 
 namespace {
@@ -501,9 +531,10 @@ QWidget#pageRoot {
     background: transparent;
 }
 QToolTip {
-    background: %BUTTON%;
-    color: #FFFFFF;
-    border: none;
+    background: #FFFFFF;
+    color: #1F1F1F;
+    border: 1px solid #CECED1;
+    border-radius: 6px;
     padding: 6px 9px;
     font-size: 12px;
 }
@@ -514,47 +545,16 @@ QScrollArea {
 QScrollArea > QWidget > QWidget {
     background: transparent;
 }
-QScrollBar:vertical {
-    width: 8px;
-    background: transparent;
-    margin: 2px 0 2px 0;
-}
-QScrollBar::handle:vertical {
-    background: #DCDCDE;
-    border-radius: 4px;
-    min-height: 36px;
-}
-QScrollBar::handle:vertical:hover {
-    background: #C2C2C6;
-}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-    height: 0;
-}
-QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
-    background: transparent;
-}
-QScrollBar:horizontal {
-    height: 8px;
-    background: transparent;
-}
-QScrollBar::handle:horizontal {
-    background: #DCDCDE;
-    border-radius: 4px;
-    min-width: 36px;
-}
-QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
-    width: 0;
-}
 
 /* 在透明度为零的位置也要能看见拖动手柄，焦点使用主题强调色。 */
 QSlider:horizontal { min-height: 22px; }
 QSlider::groove:horizontal { height: 5px; border-radius: 2px; background: #CECED1; }
-QSlider::sub-page:horizontal { background: %PRIMARY%; border-radius: 2px; }
+QSlider::sub-page:horizontal { background: %ACCENT%; border-radius: 2px; }
 QSlider::handle:horizontal {
     width: 12px; margin: -6px 0; border: 2px solid %PRIMARY%; border-radius: 8px;
     background: #FFFFFF;
 }
-QSlider::handle:horizontal:hover, QSlider::handle:horizontal:focus { background: %PRIMARY%; }
+QSlider::handle:horizontal:hover, QSlider::handle:horizontal:focus { background: %ACCENT%; }
 QSlider::handle:horizontal:disabled { border-color: #CECED1; }
 QSlider::sub-page:horizontal:disabled { background: #CECED1; }
 
@@ -577,8 +577,8 @@ QPushButton#pillPrimary:pressed {
     background: %PRIMARY_DARK%;
 }
 QPushButton#pillPrimary:disabled {
-    background: #F3B4B4;
-    color: #FFFFFF;
+    background: #FFF1F1;
+    color: %MUTED%;
 }
 
 QPushButton#pillGhost {
@@ -600,7 +600,7 @@ QPushButton#pillGhost:pressed {
     background: %PRIMARY_SOFT%;
 }
 QPushButton#pillGhost:disabled {
-    color: #BFBFC3;
+    color: %MUTED%;
     border-color: #EDEDEF;
     background: #FAFAFB;
 }
@@ -628,11 +628,11 @@ QPushButton#linkButton {
     font-size: 13px;
 }
 QPushButton#linkButton:hover {
-    color: %PRIMARY_DARK%;
+    color: %TEXT%;
     text-decoration: underline;
 }
 QPushButton#linkButton:disabled {
-    color: #C6C6CA;
+    color: %MUTED%;
     text-decoration: none;
 }
 
@@ -647,7 +647,7 @@ QPushButton#mutedLink:hover {
     color: %PRIMARY%;
 }
 QPushButton#mutedLink:disabled {
-    color: #C6C6CA;
+    color: %MUTED%;
 }
 
 /* ---------- 左侧导航 ---------- */
@@ -671,20 +671,21 @@ QPushButton[navButton="true"]:checked {
     font-weight: 700;
 }
 
-/* ---------- 顶部搜索框（红底上的半透明白） ---------- */
+/* ---------- 顶部搜索框（加深底色，在任意顶栏颜色上保留白字） ---------- */
 QLineEdit#searchEdit {
-    background: rgba(255, 255, 255, 0.20);
+    placeholder-text-color: rgba(255,255,255,0.90);
+    background: rgba(0, 8, 24, 0.22);
     border: 1px solid rgba(255, 255, 255, 0.26);
     border-radius: 17px;
     padding-left: 34px;
     padding-right: 6px;
     color: #FFFFFF;
     font-size: 13px;
-    selection-background-color: rgba(255, 255, 255, 0.45);
-    selection-color: #FFFFFF;
+    selection-background-color: white;
+    selection-color: rgb(16,24,40);
 }
 QLineEdit#searchEdit:focus {
-    background: rgba(255, 255, 255, 0.28);
+    background: rgba(0, 8, 24, 0.32);
     border: 1px solid rgba(255, 255, 255, 0.65);
 }
 
@@ -773,7 +774,7 @@ QPushButton#dialogGhost:hover {
         .replace(QStringLiteral("%PRIMARY_SOFT%"), QString::fromLatin1(kPrimarySoft))
         .replace(QStringLiteral("%SEPARATOR%"), QString::fromLatin1(kSeparator));
     sheet += QStringLiteral(R"QSS(
-QDialog, QMenu { background: %CANVAS%; }
+QMenu { background: %CANVAS%; }
 QComboBox, QSpinBox, QPlainTextEdit, QAbstractItemView, QTreeWidget, QListView, QTabWidget::pane {
     background: #FFFFFF; alternate-background-color: #FAFAFB;
     selection-background-color: #FFE4E4; selection-color: #1F1F1F;
@@ -821,12 +822,10 @@ QListView#fieldOptions {
 QListView#fieldOptions::item { min-height:32px; padding:0 7px; border-radius:6px; }
 QListView#fieldOptions::item:hover { background:#FFF1F1; }
 QListView#fieldOptions::item:selected { background:#FFE4E4; color:#1F1F1F; }
-QTabBar::tab {background: #F7F7F8; color:#55555A; padding:8px 16px;}
-QTabBar::tab:selected { background:#FFE4E4; color:#EC4141; }
-QTabWidget::pane {border:1px solid #EDEDEF;}
 QPushButton#themeToggle { border:1px solid #E4E4E7; border-radius:9px; padding:6px 10px; background:#FFFFFF; color:#333333; }
 QPushButton#themeToggle:hover { border-color:#EC4141; color:#EC4141; }
 )QSS");
+    sheet += controlRules();
     if (active.preset == 0) {
         sheet += QStringLiteral(R"QSS(
 QPushButton[navButton="true"]:checked {
@@ -842,6 +841,8 @@ QFrame#diskCard { border: 1px solid #FFE2E2; }
         sheet += QStringLiteral(R"QSS(
 QWidget#pageRoot, QTabWidget#diskTabs::pane, QTreeWidget#usageTree { background: transparent; }
 QPushButton[navButton="true"]:checked { background: #FFF1F1; color: #1F1F1F; }
+QPushButton#linkButton[actionId="language"] { background:#FFF8F8; color:#1F1F1F; border-radius:7px; }
+QTabBar#hwTabs::tab:selected { background:#FFF8F8; color:#1F1F1F; }
 )QSS");
     }
     return mapped(sheet);

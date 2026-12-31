@@ -2,6 +2,7 @@
 #include "ui/AppearanceDialog.h"
 #include "ui/SceneControls.h"
 #include "ui/widgets/MessageDialog.h"
+#include "ui/widgets/DialogHeading.h"
 #include <QFutureWatcher>
 #include <QtConcurrent/QtConcurrentRun>
 #include <optional>
@@ -117,11 +118,7 @@ AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QD
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(22,18,22,18);
     layout->setSpacing(14);
-    auto *top = new QHBoxLayout;
-    auto *title = new QLabel(QCoreApplication::translate("CloudClean","选择界面主题"));
-    Theme::set(title,"font-size:21px;font-weight:700;");
-    top->addWidget(title);
-    top->addStretch();
+    auto *top=DialogHeading::create(this,QCoreApplication::translate("CloudClean","选择界面主题"),"settings");
     auto *motion = new QCheckBox(QCoreApplication::translate("CloudClean","开启动效"));
     motion->setObjectName("motionEnabled");
     motion->setChecked(initial.motion);

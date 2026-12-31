@@ -8,14 +8,14 @@
 #include <QFontMetrics>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QPainterPath>
+#include "ui/widgets/ControlStyle.h"
 
 namespace {
 
 constexpr int kBaseLeft = 14;   ///< 第一列左侧留白
 constexpr int kLevelIndent = 20;///< 每层缩进（= 箭头宽度 + 间距，保证文件行与文件夹行复选框左对齐）
 constexpr int kArrowSize = 16;
-constexpr int kCheckSize = 16;
+constexpr int kCheckSize = 18;
 constexpr int kIconSize = 18;
 constexpr int kRightPadding = 16; ///< 与表头单元格左右内边距保持一致
 
@@ -127,31 +127,9 @@ void CheckDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
         painter->drawPixmap(layout.arrowRect, arrow);
     }
 
-    // 复选框
-    {
-        const QRectF box = QRectF(layout.checkRect).adjusted(0.5, 0.5, -0.5, -0.5);
-        if (checkState == 1 || checkState == 2) {
-            painter->setPen(Qt::NoPen);
-            painter->setBrush(Theme::color("#EC4141"));
-            painter->drawRoundedRect(box, 4, 4);
-            painter->setPen(QPen(Theme::current().dark ? QColor("#111827") : QColor(Qt::white), 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-            if (checkState == 1) {
-                QPainterPath tick;
-                tick.moveTo(box.left() + 3.6, box.top() + 8.2);
-                tick.lineTo(box.left() + 6.6, box.top() + 11.1);
-                tick.lineTo(box.left() + 11.6, box.top() + 5.4);
-                painter->setBrush(Qt::NoBrush);
-                painter->drawPath(tick);
-            } else {
-                painter->drawLine(QPointF(box.left() + 4.0, box.center().y()),
-                                  QPointF(box.right() - 4.0, box.center().y()));
-            }
-        } else {
-            painter->setPen(QPen(Theme::color(hovered ? "#EC4141" : "#C9C9CC"), 1.3));
-            painter->setBrush(Theme::color(Theme::kBackground));
-            painter->drawRoundedRect(box, 4, 4);
-        }
-    }
+    // 业务模型的 1 为全选、2 为半选，顺序与 Qt::CheckState 相反。
+    ControlStyle::drawCheck(*painter,layout.checkRect,
+        checkState==1 ? Qt::Checked : checkState==2 ? Qt::PartiallyChecked : Qt::Unchecked,option.state);
 
     // 图标
     if (hasIcon) {

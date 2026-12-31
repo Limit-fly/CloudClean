@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "ui/widgets/FieldControls.h"
+#include "ui/widgets/ContextMenus.h"
+#include <QContextMenuEvent>
 #include "app/Theme.h"
 #include <QComboBox>
 #include <QLineEdit>
@@ -23,6 +25,7 @@ public:
     Number()
     {
         lineEdit()->setTextMargins(11,0,4,0);
+        ContextMenus::attach(lineEdit());
         setSizePolicy(QSizePolicy::Minimum,QSizePolicy::Fixed);
     }
 
@@ -34,6 +37,13 @@ public:
     }
 
 protected:
+    void contextMenuEvent(QContextMenuEvent *event) override
+    {
+        // 数字区外的加减按钮和边框也由同一编辑菜单处理，避免弹出另一套 Qt 菜单。
+        lineEdit()->customContextMenuRequested(lineEdit()->mapFrom(this,event->pos()));
+        event->accept();
+    }
+
     void paintEvent(QPaintEvent *event) override
     {
         // 保留原生编辑、校验、长按重复和到达上下限时的禁用逻辑。

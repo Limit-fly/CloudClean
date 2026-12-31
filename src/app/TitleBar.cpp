@@ -94,9 +94,6 @@ TitleBar::TitleBar(QWidget *parent)
     m_searchEdit->setPlaceholderText(QCoreApplication::translate("CloudClean", "搜索文件、软件或注册表项"));
     m_searchEdit->setFixedSize(360, 34);
     m_searchEdit->setClearButtonEnabled(false);
-    QPalette searchPalette = m_searchEdit->palette();
-    searchPalette.setColor(QPalette::PlaceholderText, QColor(255, 255, 255, 190));
-    m_searchEdit->setPalette(searchPalette);
     m_searchEdit->addAction(IconProvider::icon(QStringLiteral("search"), 16, QColor(255, 255, 255, 215)),
                             QLineEdit::LeadingPosition);
     auto *clearAction = m_searchEdit->addAction(IconProvider::icon(QStringLiteral("close"), 13, QColor(255, 255, 255, 190)),
@@ -199,9 +196,9 @@ void TitleBar::paintEvent(QPaintEvent *event)
     QLinearGradient gradient(0, 0, width(), 0);
     auto left=Theme::header(), right=Theme::header(true);
     if (Theme::dynamic()) {
-        left.setAlpha(208);
-        right.setAlpha(204);
-        gradient.setColorAt(.49,QColor(left.red(),left.green(),left.blue(),160));
+        left.setAlpha(232);
+        right.setAlpha(232);
+        gradient.setColorAt(.49,QColor(left.red(),left.green(),left.blue(),196));
     }
     gradient.setColorAt(0.0,left);
     gradient.setColorAt(1.0,right);

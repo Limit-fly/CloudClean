@@ -23,6 +23,9 @@
 #include "ui/widgets/ArtworkLayers.h"
 #include "ui/widgets/VillageMotion.h"
 #include <QScrollArea>
+#include <QScrollBar>
+#include <QContextMenuEvent>
+#include <QScreen>
 #include "ui/widgets/SceneRaster.h"
 #include <QStackedWidget>
 #include <QProgressDialog>
@@ -42,13 +45,14 @@ static quint64 cpuTime()
 #include <QFile>
 #include <QFileInfo>
 #include <QFontMetrics>
+#include <QFontDatabase>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QPushButton>
 #include <QSet>
-#include <QStyleFactory>
+#include "ui/widgets/ControlStyle.h"
 #include <QStyleOptionSpinBox>
 #include <QTabBar>
 #include <QTemporaryDir>
@@ -56,6 +60,7 @@ static quint64 cpuTime()
 #include <QTimer>
 #include <QSemaphore>
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include "app/WorkPools.h"
 #include <QTreeWidget>
@@ -253,6 +258,129 @@ static QMenu *showMenu(QWidget *control,const QPoint &pos)
     control->customContextMenuRequested(pos);
     QTest::qWait(60);
     return qobject_cast<QMenu *>(QApplication::activePopupWidget());
+}
+
+static void testScrollMenus(QWidget *window,bool english)
+{
+    for (auto axis:{Qt::Vertical,Qt::Horizontal}) {
+        QScrollBar bar(axis,window);
+        bar.setRange(0,100);
+        bar.setPageStep(20);
+        bar.resize(axis==Qt::Vertical ? QSize(12,220) : QSize(220,12));
+        bar.show();
+        const auto pos=bar.rect().center();
+        QContextMenuEvent event(QContextMenuEvent::Mouse,pos,bar.mapToGlobal(pos));
+        QApplication::sendEvent(&bar,&event);
+        auto *menu=qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        bool ok=menu && menu->objectName()=="cloudMenu" && menu->actions().size()==10;
+        if (ok) {
+            auto actions=menu->actions();
+            ok=actions.first()->text()==(english ? "Scroll here" : "滚动到此处")
+                && actions.last()->text()==(axis==Qt::Vertical ? (english ? "Scroll down" : "向下滚动")
+                                                               : (english ? "Scroll right" : "向右滚动"))
+                && !actions.at(2)->isEnabled() && actions.at(3)->isEnabled();
+            actions.first()->trigger();
+            ok &= qAbs(bar.value()-50)<=2;
+            actions.at(3)->trigger();
+            ok &= bar.value()==100;
+        }
+        if (menu) menu->close();
+        check(ok,axis==Qt::Vertical ? "纵向滚动菜单语言、定位和边界" : "横向滚动菜单语言、定位和边界");
+    }
+}
+
+// 独立检查实际调色板，防止极亮或极暗的自定义色令文字消失。
+static double contrastRatio(QColor a,QColor b)
+{
+    const auto luminance=[](QColor c) {
+        const auto linear=[](double v){return v<=.04045 ? v/12.92 : std::pow((v+.055)/1.055,2.4);};
+        return .2126*linear(c.redF())+.7152*linear(c.greenF())+.0722*linear(c.blueF())+.05;
+    };
+    const auto x=luminance(a),y=luminance(b);
+    return qMax(x,y)/qMin(x,y);
+}
+
+static void testControlThemes(QWidget *window,const QString &settings)
+{
+    const auto original=Theme::current();
+    const bool capture=qEnvironmentVariableIsSet("CLOUDCLEAN_CONTROL_PREVIEW");
+    for (bool dark:{false,true}) {
+        auto options=original;
+        options.dark=dark;
+        options.preset=dark ? Artwork::Team : 0;
+        options.scene.card=SceneStyle::maxCard;
+        Theme::apply(options);
+        const QString prefix=dark ? "build/controls-dark-" : "build/controls-light-";
+        AppearanceDialog picker(settings,window);
+        picker.show();
+        QTest::qWait(capture ? 480 : 50);
+        auto *box=picker.findChild<QCheckBox *>("motionEnabled");
+        const auto before=box->isChecked();
+        const auto first=box->grab().toImage();
+        QTest::keyClick(box,Qt::Key_Space);
+        check(box->isChecked()!=before && first!=box->grab().toImage()
+              && box->style()->pixelMetric(QStyle::PM_IndicatorWidth,nullptr,box)==18,
+              "主题复选框键盘切换与矢量标记");
+        QTest::keyClick(box,Qt::Key_Space);
+        testScrollMenus(&picker,false);
+        if (capture) {
+            picker.grab().save(prefix+"picker.png");
+            // 用独立编辑框截取菜单，避免触发主窗口搜索并展开懒加载的清理树。
+            QLineEdit edit(&picker);
+            ContextMenus::attach(&edit);
+            edit.setText("CloudClean");
+            edit.selectAll();
+            edit.customContextMenuRequested({4,4});
+            if (auto *menu=edit.findChild<QMenu *>("cloudMenu")) {
+                menu->setActiveAction(menu->actions().at(4));
+                menu->grab().save(prefix+"menu.png");
+                menu->close();
+            }
+        }
+        picker.reject();
+        const QString details=QString("C:/CloudClean/Temp/preview.log\n").repeated(45);
+        bool inspected=false;
+        QTimer::singleShot(60,window,[&] {
+            auto *dialog=qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            auto *body=dialog->findChild<QPlainTextEdit *>("dialogDetails");
+            auto *primary=dialog->findChild<QPushButton *>("dialogPrimary");
+            inspected=body && body->isReadOnly() && body->toPlainText()==details
+                && body->verticalScrollBar()->maximum()>0 && primary && primary->isVisible()
+                && dialog->height()<=dialog->screen()->availableGeometry().height();
+            if (capture) dialog->grab().save(prefix+"long.png");
+            dialog->reject();
+        });
+        MessageDialog::detailed(window,"清理完成","已完成清理，以下是文件明细",details);
+        check(inspected,"长明细可滚动且保留完整文本和操作按钮");
+        if (capture) {
+            QTimer::singleShot(60,window,[prefix] {
+                auto *dialog=qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                if (!dialog) return;
+                dialog->grab().save(prefix+"confirm.png");
+                dialog->reject();
+            });
+            MessageDialog::confirm(window,"确认清空全部清理记录？","将删除本地历史记录文件，不会影响已经清理的文件，也不会删除注册表备份。","清空记录","取消");
+        }
+    }
+    bool readable=true;
+    for (bool night:{false,true}) {
+        auto custom=original;
+        custom.preset=Artwork::Team;
+        custom.dark=night;
+        for (const auto &color:{Qt::green,Qt::white,Qt::black}) {
+            custom.accent=custom.header=QColor(color);
+            Theme::apply(custom);
+            const auto palette=qApp->palette();
+            readable &= contrastRatio(palette.highlight().color(),palette.highlightedText().color())>=4.5
+                && contrastRatio(Theme::primary(),palette.base().color())>=4.5
+                && contrastRatio(palette.toolTipText().color(),palette.toolTipBase().color())>=4.5
+                && contrastRatio(Theme::header(),Qt::white)>=4.5;
+        }
+    }
+    check(readable,"深浅模式的自定义亮绿、纯白和纯黑配色保留文字对比度");
+    Theme::apply(original);
+    window->activateWindow();
 }
 
 static void testTextMenus(QWidget *window,bool english,bool capture)
@@ -464,7 +592,14 @@ int main(int argc, char *argv[])
     if (qEnvironmentVariableIsSet("CLOUDCLEAN_CAPTURE_TESTS")) qputenv("USERNAME","CloudClean");
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("CloudCleanGuiTests"));
-    QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
+    if (qEnvironmentVariableIsSet("CLOUDCLEAN_CONTROL_PREVIEW")) {
+        const auto fonts=qEnvironmentVariable("QT_QPA_FONTDIR");
+        for (auto name:{"/msyh.ttc","/msyhbd.ttc"}) QFontDatabase::addApplicationFont(fonts+name);
+        QFont font("Microsoft YaHei UI");
+        font.setPixelSize(13);
+        app.setFont(font);
+    }
+    ControlStyle::install();
     app.setStyleSheet(Theme::styleSheet());
     qRegisterMetaType<CleanScanResult>("CleanScanResult");
     qRegisterMetaType<CleanReport>("CleanReport");
@@ -541,6 +676,7 @@ int main(int argc, char *argv[])
         }
     }
     const auto configFile=config.appDataDir+"/settings.ini";
+    testControlThemes(&window,configFile);
     auto *startup = window.findChild<QCheckBox *>("startupUpdates");
     auto *pages = window.findChild<QStackedWidget *>("mainPages");
     check(startup && !startup->isChecked() && pages && pages->count()==PageCount,
@@ -1840,6 +1976,19 @@ int main(int argc, char *argv[])
         QTest::mouseClick(size,Qt::LeftButton,Qt::NoModifier,minus.center());
         check(upperBound && size->value()==1 && size->text()=="1 MB",
               QStringLiteral("大小框支持直接输入，增减不越界且保留 MB 单位"));
+        QContextMenuEvent context(QContextMenuEvent::Mouse,plus.center(),size->mapToGlobal(plus.center()));
+        QApplication::sendEvent(size,&context);
+        auto *numberMenu=qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        bool numberOk=numberMenu && numberMenu->objectName()=="cloudMenu" && numberMenu->actions().size()>=2;
+        if (numberOk) {
+            auto *increase=numberMenu->actions().at(numberMenu->actions().size()-2);
+            numberOk=increase->text()=="增大数值" && !numberMenu->actions().last()->isEnabled();
+            increase->trigger();
+            numberOk &= size->value()==2;
+            size->setValue(1);
+        }
+        if (numberMenu) numberMenu->close();
+        check(numberOk,"右键加减按钮使用中文菜单，数值下限禁用减小操作");
         findButtonByPrefix(large, "开始扫描")->click();
         auto *results = large->findChild<QTreeWidget *>("largeFilesTable");
         check(waitFor([large] { return !large->busy(); }, 8000)
@@ -1915,6 +2064,7 @@ int main(int argc, char *argv[])
             check(translated,QStringLiteral("11 套新增动态主题的按钮及辅助功能名称均切换为英文"));
         }
         testTextMenus(&window,true,capture);
+        testScrollMenus(&window,true);
         auto *englishTable=window.findChild<QTreeWidget *>("uninstallTable");
         check(englishTable && englishTable->headerItem()->text(5)=="Installed on"
               && englishTable->headerItem()->text(6)=="Install path",QStringLiteral("卸载安装信息列英文切换"));

@@ -4,6 +4,66 @@
   <context>
     <name>CloudClean</name>
     <message>
+      <source>增大数值</source>
+      <translation>Increase value</translation>
+    </message>
+    <message>
+      <source>减小数值</source>
+      <translation>Decrease value</translation>
+    </message>
+    <message>
+      <source>滚动到此处</source>
+      <translation>Scroll here</translation>
+    </message>
+    <message>
+      <source>回到顶部</source>
+      <translation>Top</translation>
+    </message>
+    <message>
+      <source>移到最左端</source>
+      <translation>Left edge</translation>
+    </message>
+    <message>
+      <source>移到底部</source>
+      <translation>Bottom</translation>
+    </message>
+    <message>
+      <source>移到最右端</source>
+      <translation>Right edge</translation>
+    </message>
+    <message>
+      <source>向上翻页</source>
+      <translation>Page up</translation>
+    </message>
+    <message>
+      <source>向左翻页</source>
+      <translation>Page left</translation>
+    </message>
+    <message>
+      <source>向下翻页</source>
+      <translation>Page down</translation>
+    </message>
+    <message>
+      <source>向右翻页</source>
+      <translation>Page right</translation>
+    </message>
+    <message>
+      <source>向上滚动</source>
+      <translation>Scroll up</translation>
+    </message>
+    <message>
+      <source>向左滚动</source>
+      <translation>Scroll left</translation>
+    </message>
+    <message>
+      <source>向下滚动</source>
+      <translation>Scroll down</translation>
+    </message>
+    <message>
+      <source>向右滚动</source>
+      <translation>Scroll right</translation>
+    </message>
+    <message>
       <source>云净清理</source>
       <translation>CloudClean</translation>
     </message>

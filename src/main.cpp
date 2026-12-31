@@ -19,7 +19,7 @@
 #include <QApplication>
 #include <QFont>
 #include <QIcon>
-#include <QStyleFactory>
+#include "ui/widgets/ControlStyle.h"
 
 int main(int argc, char *argv[])
 {
@@ -32,7 +32,7 @@ int main(int argc, char *argv[])
     QApplication::setApplicationVersion(ReleaseClient::version());
 
     // 使用 Fusion 基础样式，保证 QSS 在所有 Windows 版本上表现一致。
-    QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
+    ControlStyle::install();
     QFont font(QStringLiteral("Microsoft YaHei UI"));
     font.setPixelSize(13);
     QApplication::setFont(font);
