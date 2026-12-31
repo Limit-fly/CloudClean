@@ -1,5 +1,10 @@
 #include <QCoreApplication>
 #include "core/CleanRules.h"
+#include "core/ExtraCleanRules.h"
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <shlobj.h>
+#endif
 
 #include <QDir>
 #include <QFileInfo>
@@ -30,6 +35,7 @@ CleanEnvironment CleanEnvironment::system()
     CleanEnvironment env;
     env.sandbox = false;
 
+#ifndef Q_OS_WIN
     // SystemDrive 形如 "C:"，拼接成 "C:/" 作为盘符根目录。
     QString drive = qEnvironmentVariable("SystemDrive");
     if (drive.isEmpty()) {
@@ -48,6 +54,8 @@ CleanEnvironment CleanEnvironment::system()
         local = QDir::homePath() + QStringLiteral("/AppData/Local");
     }
     env.localAppData = normalizedDir(local);
+    env.home=normalizedDir(QDir::homePath());
+    env.roaming=normalizedDir(qEnvironmentVariable("APPDATA"));
 
     QString programData = qEnvironmentVariable("ProgramData");
     if (programData.isEmpty()) {
@@ -55,6 +63,22 @@ CleanEnvironment CleanEnvironment::system()
     }
     env.programData = normalizedDir(programData);
 
+#else
+    // 使用 Windows 已知文件夹，不能通过修改环境变量把文档目录伪装成缓存根。
+    const auto folder=[](REFKNOWNFOLDERID id) {
+        PWSTR path=nullptr;
+        const HRESULT hr=SHGetKnownFolderPath(id,KF_FLAG_DONT_VERIFY,nullptr,&path);
+        const auto dir=SUCCEEDED(hr) ? normalizedDir(QString::fromWCharArray(path)) : QString();
+        CoTaskMemFree(path);
+        return dir;
+    };
+    env.windowsDir=folder(FOLDERID_Windows);
+    env.root=env.windowsDir.size()>3 && env.windowsDir.mid(1,2)==":/" ? env.windowsDir.left(3) : QString();
+    env.localAppData=folder(FOLDERID_LocalAppData);
+    env.roaming=folder(FOLDERID_RoamingAppData);
+    env.home=folder(FOLDERID_Profile);
+    env.programData=folder(FOLDERID_ProgramData);
+#endif
     env.recycleBin = env.root + QStringLiteral("$Recycle.Bin");
     return env;
 }
@@ -67,6 +91,8 @@ CleanEnvironment CleanEnvironment::sandboxAt(const QString &rootDir)
     env.windowsDir = env.root + QStringLiteral("Windows");
     // 沙盒内统一使用一个虚拟用户目录，便于测试浏览器缓存等用户级规则。
     env.localAppData = env.root + QStringLiteral("Users/Test/AppData/Local");
+    env.home=env.root+"Users/Test";
+    env.roaming=env.home+"/AppData/Roaming";
     env.programData = env.root + QStringLiteral("ProgramData");
     env.recycleBin = env.root + QStringLiteral("$Recycle.Bin");
     return env;
@@ -80,10 +106,13 @@ QVector<CleanCategoryMeta> CleanRules::categories()
          QCoreApplication::translate("CloudClean", "Windows 和服务账户的临时文件（至少 24 小时未修改）"), QStringLiteral("temp")},
         {QStringLiteral("user_temp"), QCoreApplication::translate("CloudClean", "用户临时文件"),
          QCoreApplication::translate("CloudClean", "当前用户的临时目录与应用崩溃转储"), QStringLiteral("user")},
-        {QStringLiteral("sys_logs"), QCoreApplication::translate("CloudClean", "系统日志与错误报告"),
-         QCoreApplication::translate("CloudClean", "系统组件日志、Windows 错误报告与内存转储"), QStringLiteral("log")},
         {QStringLiteral("browser"), QCoreApplication::translate("CloudClean", "浏览器缓存"),
-         QCoreApplication::translate("CloudClean", "Chrome / Edge / Firefox 的网页缓存（不会清理书签、密码与 Cookie）"), QStringLiteral("browser")},
+         QCoreApplication::translate("CloudClean","网页、代码和图形缓存，保留登录信息"), "browser"},
+        {"privacy",QCoreApplication::translate("CloudClean","隐私痕迹"),QCoreApplication::translate("CloudClean","最近文档快捷方式，保留原文件"),"user"},
+        {"apps",QCoreApplication::translate("CloudClean","软件缓存"),QCoreApplication::translate("CloudClean","聊天、游戏和创作软件的可再生缓存"),"apps"},
+        {"sys_logs",QCoreApplication::translate("CloudClean","系统深度清理"),QCoreApplication::translate("CloudClean","归档日志、错误报告、转储及组件维护"),"log"},
+        {"developer",QCoreApplication::translate("CloudClean","开发环境缓存"),QCoreApplication::translate("CloudClean","包管理器的下载缓存与旧日志，保留项目和依赖"),"file"},
+        {"space",QCoreApplication::translate("CloudClean","系统空间管理"),QCoreApplication::translate("CloudClean","使用下方独立卡片操作，不计入一键清理"),"disk"},
     };
 }
 
@@ -93,6 +122,9 @@ QString CleanRules::resolvePlaceholders(const QString &pattern, const CleanEnvir
     p.replace(QStringLiteral("{WINDIR}"), env.windowsDir);
     p.replace(QStringLiteral("{LOCALAPPDATA}"), env.localAppData);
     p.replace(QStringLiteral("{PROGRAMDATA}"), env.programData);
+    if ((p.contains("{ROAMING}") && env.roaming.isEmpty()) || (p.contains("{HOME}") && env.home.isEmpty())) return {};
+    p.replace("{ROAMING}",env.roaming);
+    p.replace("{HOME}",env.home);
     p.replace(QStringLiteral("{RECYCLEBIN}"), env.recycleBin);
     p.replace(QStringLiteral("{ROOT}"), env.root);
     return QDir::cleanPath(QDir::fromNativeSeparators(p));
@@ -101,6 +133,7 @@ QString CleanRules::resolvePlaceholders(const QString &pattern, const CleanEnvir
 QVector<TargetRule> CleanRules::targetRules(const CleanEnvironment &env)
 {
     QVector<TargetRule> rules;
+    if (env.root.isEmpty() || env.windowsDir.isEmpty() || env.localAppData.isEmpty()) return rules;
 
     // 小工具：创建目录型规则并解析占位符。
     auto dirRule = [&env](const QString &id, const QString &categoryId, const QString &name,
@@ -137,14 +170,14 @@ QVector<TargetRule> CleanRules::targetRules(const CleanEnvironment &env)
                          QCoreApplication::translate("CloudClean", "当前用户的 Temp 目录，保留最近 24 小时修改的文件"),
                          {QStringLiteral("{LOCALAPPDATA}/Temp")}));
     // 自定义 TEMP/TMP 不能直接作为递归删除根，避免误指向盘根、下载或文档目录。
-    if (!env.sandbox) {
+    if (!env.sandbox && !env.home.isEmpty()) {
         for (const char *key : {"TEMP", "TMP"}) {
             const QString path = normalizedDir(qEnvironmentVariable(key));
             const QFileInfo info(path);
             if (info.isAbsolute() && (info.fileName().compare("Temp", Qt::CaseInsensitive) == 0
                                       || info.fileName().compare("Tmp", Qt::CaseInsensitive) == 0)
                 && (info.absolutePath().compare(env.localAppData, Qt::CaseInsensitive) == 0
-                    || info.absolutePath().compare(QDir::homePath(), Qt::CaseInsensitive) == 0)) {
+                    || info.absolutePath().compare(env.home, Qt::CaseInsensitive) == 0)) {
                 rules.last().pathPatterns.append(path);
             }
         }
@@ -224,9 +257,14 @@ QVector<TargetRule> CleanRules::targetRules(const CleanEnvironment &env)
     // Windows.old、升级、更新、传递优化、回收站交由系统处理，不能逐文件破坏其状态。
     // Prefetch 由系统维护。诊断文件可能用于排错，默认不勾选。
     for (TargetRule &rule : rules) {
-        rule.recommended = rule.categoryId != "sys_logs" && rule.id != "t_crash_dumps";
+        rule.risk=CleanRisk::Recommended;
+        if (rule.categoryId=="sys_logs" || rule.id=="t_crash_dumps") {
+            rule.risk=rule.categoryId=="sys_logs" ? CleanRisk::Deep : CleanRisk::Review;
+            rule.impact=QCoreApplication::translate("CloudClean","会丢失故障诊断资料，待发送的错误报告可能无法上报。");
+        }
         if (rule.categoryId != "browser")
             rule.minimumHours = 24;
     }
+    ExtraCleanRules::append(rules,env);
     return rules;
 }

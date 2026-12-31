@@ -1,4 +1,5 @@
 #pragma once
+#include "core/CleanModels.h"
 
 #include <QString>
 #include <QStringList>
@@ -16,6 +17,7 @@ struct CleanEnvironment {
     QString windowsDir;    ///< Windows 目录
     QString localAppData;  ///< 当前用户 LOCALAPPDATA
     QString programData;   ///< ProgramData 目录
+    QString roaming, home; ///< 漫游目录和用户根目录，不从沙盒回退到真实账户
     QString recycleBin;    ///< 回收站目录
     bool sandbox = false;  ///< 是否为测试沙盒
 
@@ -49,7 +51,8 @@ struct TargetRule {
     QStringList nameFilters;  ///< 文件名通配符，例如 {"*.log"}；为空表示全部文件
     QString exactFile;        ///< 非空时表示只清理这一个文件（此时忽略 pathPatterns）
     int minimumHours = 0;     ///< 最近写入的文件跳过
-    bool recommended = true; ///< 诊断信息需手动勾选
+    CleanRisk risk = CleanRisk::Review;
+    QString impact;
     bool recursive = true;    ///< 是否递归子目录
 };
 
@@ -66,6 +69,10 @@ public:
 
     /// 生成已替换占位符、绑定到具体环境的规则列表。
     static QVector<TargetRule> targetRules(const CleanEnvironment &env);
+
+    static QString riskName(CleanRisk risk);
+    // 扫描、执行共用同一白名单，不能依赖 UI 中的标签或被修改的快照。
+    static bool allows(const TargetRule &rule,const QString &name);
 
     /// 把路径模板中的环境占位符替换为真实目录。
     static QString resolvePlaceholders(const QString &pattern, const CleanEnvironment &env);

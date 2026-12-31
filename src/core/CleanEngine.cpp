@@ -70,17 +70,18 @@ CleanReport CleanEngine::cleanSelected(const CleanScanResult &result,
     for (const auto &category : result.categories) {
         for (const auto &target : category.targets) {
             const auto rule = rules.value(target.id);
-            if (rule.id.isEmpty() || rule.categoryId != category.id)
+            if (rule.id.isEmpty() || rule.categoryId != category.id || rule.risk!=target.risk
+                || rule.risk==CleanRisk::System)
                 continue;
             QStringList roots;
             for (const auto &pattern : rule.pathPatterns)
-                roots += FileScanner::expandPattern(pattern);
+                if (isPathInside(pattern,m_env.root)) roots += FileScanner::expandPattern(pattern);
             for (const auto &file : target.files) {
                 if (cancel && cancel->load()) {
                     report.canceled = true;
                     return report;
                 }
-                if (!selectedPaths.contains(file.path) || seen.contains(file.path.toLower()))
+                if (!file.matches || !file.checked || !selectedPaths.contains(file.path) || seen.contains(file.path.toLower()))
                     continue;
                 seen.insert(file.path.toLower());
                 const QFileInfo info(file.path);
@@ -93,7 +94,7 @@ CleanReport CleanEngine::cleanSelected(const CleanScanResult &result,
                 }
                 if (!isPathInside(file.path, m_env.root)
                     || (root.isEmpty() && (rule.exactFile.isEmpty() || !samePath(file.path, rule.exactFile)))
-                    || (!rule.nameFilters.isEmpty() && !QDir::match(rule.nameFilters, info.fileName()))
+                    || !CleanRules::allows(rule,info.fileName())
                     || (rule.minimumHours && file.modifiedMs > QDateTime::currentMSecsSinceEpoch()
                                                            - rule.minimumHours * 3600000LL)) {
                     ++report.failedFiles;
@@ -123,7 +124,7 @@ CleanReport CleanEngine::cleanSelected(const CleanScanResult &result,
             report.canceled = true;
             break;
         }
-        if (!QFileInfo::exists(path)) {
+        if (!path.endsWith(".lnk",Qt::CaseInsensitive) && !QFileInfo::exists(path)) {
             ++report.skippedMissing;
         } else if (FileSafety::removeUnchanged(item.file)) {
             ++report.removedFiles;

@@ -8,6 +8,7 @@
 
 class BusyIndicator;
 class CheckDelegate;
+class StoragePanel;
 class CleanScanWorker;
 class CleanWorker;
 class QLabel;
@@ -104,6 +105,8 @@ private:
     void onScanCancelClicked();
 
     AppConfig m_config;
+    StoragePanel *m_storage = nullptr;
+    bool m_maintenance = false;
     CleanScanResult m_result;
     Mode m_mode = Mode::Idle;
     CleanScanWorker *m_scanWorker = nullptr;

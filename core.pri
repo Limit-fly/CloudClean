@@ -2,6 +2,10 @@
 # 所有路径都基于本文件所在目录（$$PWD），保证子目录工程中引用一致。
 
 QT += core network
+SOURCES += $$PWD/src/core/StorageActions.cpp
+HEADERS += $$PWD/src/core/StorageActions.h
+HEADERS += $$PWD/src/core/ExtraCleanRules.h
+SOURCES += $$PWD/src/core/ExtraCleanRules.cpp
 HEADERS += $$PWD/src/core/ReleaseClient.h
 SOURCES += $$PWD/src/core/ReleaseClient.cpp
 HEADERS += $$PWD/src/core/ShortcutResidue.h

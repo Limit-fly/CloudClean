@@ -75,6 +75,7 @@ static quint64 cpuTime()
 #include "core/HardwareModels.h"
 #include "core/RegistryModels.h"
 #include "ui/CleanPage.h"
+#include "ui/CleanupDialogs.h"
 #include "ui/ToolsPages.h"
 #include "ui/widgets/UninstallIcons.h"
 #include "ui/widgets/ContextMenus.h"
@@ -298,6 +299,62 @@ static double contrastRatio(QColor a,QColor b)
     };
     const auto x=luminance(a),y=luminance(b);
     return qMax(x,y)/qMin(x,y);
+}
+
+static void testCleanupWarnings(CleanPage *page,const QString &settings)
+{
+    const auto enabled=[&]{return QSettings(settings,QSettings::IniFormat).value("cleanup/showConsequences",true).toBool();};
+    int warnings=0,finals=0;
+    QString lastWarning;
+    bool impactShown=false;
+    QTimer timer;
+    QObject::connect(&timer,&QTimer::timeout,page,[&]{
+        auto *d=qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!d) return;
+        auto *each=d->findChild<QCheckBox *>("warnEachTime");
+        if (each && d->objectName()=="cleanupWarning") {
+            auto *body=d->findChild<QPlainTextEdit *>();
+            lastWarning=body ? body->toPlainText() : QString();
+            impactShown=each->isChecked() && lastWarning.contains("后果示例");
+            each->setChecked(false);
+            if (++warnings==1) d->reject(); else d->accept();
+        } else if (each && d->objectName()=="cleanupScope") {
+            each->setChecked(true);
+            d->accept();
+        } else {
+            if (qobject_cast<MessageDialog *>(d)) ++finals;
+            d->reject();
+        }
+    });
+    timer.start(45);
+    const auto prompt=[&]{return CleanupDialogs::confirmAction(page,settings,"模拟操作","后果示例");};
+    check(page->findChild<QFrame *>("storageCard") && findButtonByPrefix(page,"选择推荐项")
+        && findButtonByPrefix(page,"清理范围"),"系统空间卡片与推荐选择分离");
+    check(!prompt() && enabled() && warnings==1 && finals==0 && impactShown,"取消敏感操作不会关闭提示");
+    check(!prompt() && !enabled() && finals==1 && warnings==2,"关闭后果提醒仍需最终确认");
+    check(!prompt() && finals==2 && warnings==2,"下次操作只省略额外提示");
+    CleanupDialogs::showScope(page,settings);
+    check(enabled(),"可从清理范围恢复敏感项后果提示");
+    CleanScanResult mixed;
+    CleanCategory category;
+    CleanTarget target;
+    target.name="崩溃日志";
+    target.impact="失去历史诊断资料";
+    target.risk=CleanRisk::Deep;
+    target.files.append(JunkFile{});
+    category.targets.append(target);
+    target.name="隐藏记录";
+    target.files[0].matches=false;
+    category.targets.append(target);
+    target.name="普通缓存";
+    target.files[0].matches=true;
+    target.risk=CleanRisk::Recommended;
+    category.targets.append(target);
+    mixed.categories.append(category);
+    check(!CleanupDialogs::confirmFiles(page,settings,mixed,"模拟勾选") && finals==3 && warnings==3
+        && lastWarning.contains("深度清理") && lastWarning.contains("崩溃日志") && lastWarning.contains("失去历史诊断资料")
+        && !lastWarning.contains("普通缓存") && !lastWarning.contains("隐藏记录"),"后果提示只列出已选且符合筛选的敏感项");
+    CleanupDialogs::showScope(page,settings);
 }
 
 static void testControlThemes(QWidget *window,const QString &settings)
@@ -627,7 +684,7 @@ int main(int argc, char *argv[])
     makeFile(winTemp + QStringLiteral("/alpha.tmp"), 2 * 1024 * 1024);       // 2.0 MB
     makeFile(winTemp + QStringLiteral("/beta.tmp"), 1024 * 1024);            // 1.0 MB
     makeFile(winTemp + QStringLiteral("/sub/gamma.tmp"), 512 * 1024);        // 0.5 MB
-    makeFile(winTemp + QStringLiteral("/readme.txt"), 100);                  // 任意扩展名也属于临时文件
+    makeFile(winTemp + QStringLiteral("/sample.tmp"), 100);                  // 仅允许明确的临时文件类型
     makeFile(serviceTemp, 8 * 1024);
     makeFile(localTemp, 3 * 1024 * 1024);
     makeFile(chromeCache, 4 * 1024 * 1024);
@@ -676,6 +733,7 @@ int main(int argc, char *argv[])
         }
     }
     const auto configFile=config.appDataDir+"/settings.ini";
+    testCleanupWarnings(cleanPage,configFile);
     testControlThemes(&window,configFile);
     auto *startup = window.findChild<QCheckBox *>("startupUpdates");
     auto *pages = window.findChild<QStackedWidget *>("mainPages");
@@ -1525,7 +1583,7 @@ int main(int argc, char *argv[])
     QPushButton *selectNoneButton = findButtonByPrefix(cleanPage, QStringLiteral("全不选"));
     check(cleanButton != nullptr && selectNoneButton != nullptr, QStringLiteral("找到“一键清理”与“全不选”按钮"));
     check(cleanButton && cleanButton->isEnabled() && cleanButton->text() == QStringLiteral("  一键清理 (10.5 MB)"),
-          QStringLiteral("初始汇总：已全选 10.5 MB（含 readme.txt 共 7 个文件）"),
+          QStringLiteral("初始汇总：已全选 10.5 MB（含 sample.tmp 共 7 个文件）"),
           cleanButton ? cleanButton->text() : QString());
 
     QTreeWidgetItem *winTempFolder = sysTemp ? findChildItemByName(sysTemp, QStringLiteral("Windows 临时文件夹")) : nullptr;
@@ -1558,8 +1616,8 @@ int main(int argc, char *argv[])
         return names;
     }();
     check(fileOrder.size() == 4 && fileOrder.at(0) == QStringLiteral("alpha.tmp") && fileOrder.at(1) == QStringLiteral("beta.tmp")
-              && fileOrder.at(2) == QStringLiteral("gamma.tmp") && fileOrder.at(3) == QStringLiteral("readme.txt"),
-          QStringLiteral("文件按大小降序展示（alpha 2.0 MB → beta 1.0 MB → gamma 512 KB → readme.txt）"),
+              && fileOrder.at(2) == QStringLiteral("gamma.tmp") && fileOrder.at(3) == QStringLiteral("sample.tmp"),
+          QStringLiteral("文件按大小降序展示（alpha 2.0 MB → beta 1.0 MB → gamma 512 KB → sample.tmp）"),
           fileOrder.join(QStringLiteral(" / ")));
     QTreeWidgetItem *gammaItem = winTempFolder->child(2);
     check(gammaItem->data(0, CheckDelegate::SecondaryRole).toString().startsWith(QStringLiteral("…/")),
@@ -1601,12 +1659,12 @@ int main(int argc, char *argv[])
     const QString alphaPath = QDir::cleanPath(winTemp + QStringLiteral("/alpha.tmp"));
     const QString betaPath = QDir::cleanPath(winTemp + QStringLiteral("/beta.tmp"));
     const QString gammaPath = QDir::cleanPath(winTemp + QStringLiteral("/sub/gamma.tmp"));
-    const QString readmePath = QDir::cleanPath(winTemp + QStringLiteral("/readme.txt"));
+    const QString samplePath = QDir::cleanPath(winTemp + QStringLiteral("/sample.tmp"));
 
     QTest::mouseClick(cleanButton, Qt::LeftButton);
     const bool cleaned = waitFor([&]() {
         return !QFileInfo::exists(alphaPath) && !QFileInfo::exists(betaPath) && !QFileInfo::exists(gammaPath)
-               && !QFileInfo::exists(readmePath) && closer.clicked >= 2;
+               && !QFileInfo::exists(samplePath) && closer.clicked >= 2;
     }, 25000);
     check(cleaned, QStringLiteral("确认弹窗与结果弹窗均被自动确认，所选文件完成清理"), QStringLiteral("自动点击弹窗 %1 次").arg(closer.clicked));
     const bool idle=waitFor([&]() { return !cleanPage->isBusy() && startScan->isVisible(); }, 5000);
@@ -1629,7 +1687,7 @@ int main(int argc, char *argv[])
     }
     check(headlineOk, QStringLiteral("结果摘要准确：已清理 4 个文件，释放 3.5 MB"));
 
-    check(!QFileInfo::exists(alphaPath) && !QFileInfo::exists(betaPath) && !QFileInfo::exists(gammaPath) && !QFileInfo::exists(readmePath),
+    check(!QFileInfo::exists(alphaPath) && !QFileInfo::exists(betaPath) && !QFileInfo::exists(gammaPath) && !QFileInfo::exists(samplePath),
           QStringLiteral("Windows 临时文件夹内 4 个文件全部被删除"));
     check(!QDir(winTemp + QStringLiteral("/sub")).exists() && QDir(winTemp).exists(),
           QStringLiteral("空的 sub 子目录被回收，清理目标根目录 Temp 保留"));
@@ -2078,6 +2136,9 @@ int main(int argc, char *argv[])
         if (auto *clean = findButtonByPrefix(&window, "  Disk cleanup")) clean->click();
         QTest::qWait(100);
         auto *englishPage = window.findChild<CleanPage *>();
+        check(findButtonByPrefix(englishPage,"Select recommended") && findButtonByPrefix(englishPage,"Cleanup scope")
+            && findButtonByPrefix(englishPage,"Windows cleanup") && CleanRules::riskName(CleanRisk::Recommended)=="Recommended",
+            "清理风险、范围与系统操作英文切换");
         auto *manual = findButtonByPrefix(englishPage,"Start scan");
         auto *englishApps = window.findChild<UninstallPage *>();
         check(manual && manual->isVisible() && !englishPage->isBusy()

@@ -5,6 +5,9 @@
 #include <QStringList>
 #include <QVector>
 
+// 系统管理只接受独立操作，不会作为文件目标进入删除队列。
+enum class CleanRisk { Recommended, Review, Deep, System };
+
 /**
  * @brief 单个待清理文件。
  * checked 字段是"用户是否勾选"的唯一数据源：界面树只负责展示与转发勾选操作，
@@ -27,6 +30,8 @@ struct JunkFile {
  * 因此用 dirs 记录所有物理目录，UI 展开后看到的是这些目录下的文件合集。
  */
 struct CleanTarget {
+    CleanRisk risk = CleanRisk::Review;
+    QString impact;      ///< 经翻译的后果说明，供提示和复核清单共用
     QString id;          ///< 规则唯一标识
     QString name;        ///< 展示名称，例如 "Windows 临时文件夹"
     QString description; ///< 规则说明

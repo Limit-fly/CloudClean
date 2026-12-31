@@ -51,7 +51,7 @@ struct OpenFile {
     {
         BY_HANDLE_FILE_INFORMATION data{};
         if (!GetFileInformationByHandle(handle, &data)
-            || (data.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_READONLY))
+            || (data.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_SYSTEM))
             || bool(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != directory
             || (!directory && data.nNumberOfLinks != 1))
             return false;

@@ -2,8 +2,8 @@
 #include "ui/widgets/ThemeCanvas.h"
 #include <QCoreApplication>
 #include "ui/CleanPage.h"
-#include <QDesktopServices>
-#include <QUrl>
+#include "ui/CleanupDialogs.h"
+#include "ui/StoragePanel.h"
 
 #include "app/IconProvider.h"
 #include "app/Theme.h"
@@ -74,7 +74,7 @@ CleanPage::~CleanPage()
 
 bool CleanPage::isBusy() const
 {
-    return m_mode == Mode::Scanning || m_mode == Mode::Cleaning;
+    return m_maintenance || m_mode == Mode::Scanning || m_mode == Mode::Cleaning;
 }
 
 void CleanPage::buildUi()
@@ -160,7 +160,7 @@ void CleanPage::buildUi()
         button->setFocusPolicy(Qt::NoFocus);
         return button;
     };
-    m_selectAllButton = makeLink(QCoreApplication::translate("CloudClean", "全选"));
+    m_selectAllButton = makeLink(QCoreApplication::translate("CloudClean","选择推荐项"));
     m_selectNoneButton = makeLink(QCoreApplication::translate("CloudClean", "全不选"));
     m_expandButton = makeLink(QCoreApplication::translate("CloudClean", "展开全部"));
     connect(m_selectAllButton, &QPushButton::clicked, this, &CleanPage::onSelectAll);
@@ -223,23 +223,28 @@ void CleanPage::buildUi()
     cardLayout->addWidget(m_stack);
     root->addWidget(treeCard, 1);
 
+    m_storage = new StoragePanel(m_config,this);
+    root->addWidget(m_storage);
+    connect(m_storage,&StoragePanel::activityChanged,this,[this](bool busy) {
+        m_maintenance=busy;
+        setEnabled(!busy);
+        emit busyChanged(isBusy());
+    });
     // ---------------- 底部安全提示 ----------------
     auto *footer = new QHBoxLayout();
     footer->setSpacing(6);
     auto *shieldIcon = new QLabel(this);
     Theme::labelIcon(shieldIcon, QStringLiteral("shield"), 14, "#9A9A9E");
-    auto *hint = new QLabel(QCoreApplication::translate("CloudClean", "临时文件保留最近 24 小时的修改。清理不可撤销，请先检查勾选项。"), this);
+    auto *hint = new QLabel(QCoreApplication::translate("CloudClean","仅默认勾选推荐项。谨慎和深度项请先核对，删除不可撤销。"), this);
+    hint->setWordWrap(true);
     Theme::set(hint,QStringLiteral("color: #9A9A9E; font-size: 12px; background: transparent;"));
     footer->addWidget(shieldIcon);
-    footer->addWidget(hint);
-    footer->addStretch(1);
-    if (!m_config.sandbox) {
-        auto *storage = makeLink(QCoreApplication::translate("CloudClean", "系统清理 · 回收站与更新"));
-        connect(storage, &QPushButton::clicked, this, [] {
-            QDesktopServices::openUrl(QUrl("ms-settings:storagesense"));
-        });
-        footer->addWidget(storage);
-    }
+    footer->addWidget(hint,1);
+    auto *scope=makeLink(QCoreApplication::translate("CloudClean","清理范围"));
+    connect(scope,&QPushButton::clicked,this,[this]{
+        CleanupDialogs::showScope(this,m_config.appDataDir+"/settings.ini");
+    });
+    footer->addWidget(scope);
     root->addLayout(footer);
 }
 
@@ -440,6 +445,7 @@ void CleanPage::setMode(Mode mode)
     m_rescanButton->setVisible(mode != Mode::Idle);
     const bool scanning = (mode == Mode::Scanning);
     m_rescanButton->setEnabled(!scanning && mode != Mode::Cleaning);
+    m_storage->setEnabled(!scanning && mode != Mode::Cleaning);
     m_rescanButton->setText(scanning ? QCoreApplication::translate("CloudClean", "  扫描中…") : QCoreApplication::translate("CloudClean", "  重新扫描"));
     updateSummary();
     updateExpandButton();
@@ -448,7 +454,7 @@ void CleanPage::setMode(Mode mode)
 
 void CleanPage::startScan()
 {
-    if (m_mode == Mode::Scanning || m_mode == Mode::Cleaning) {
+    if (isBusy()) {
         return;
     }
     // 清空上一次结果，避免扫描期间对过期文件清单执行清理。
@@ -552,7 +558,7 @@ QTreeWidgetItem *CleanPage::makeFolderItem(int c, int t)
     item->setData(0, CheckDelegate::CheckRole, targetState(target));
     item->setData(0, CheckDelegate::KindRole, static_cast<int>(CheckDelegate::FolderKind));
     item->setData(0, CheckDelegate::LevelRole, 1);
-    item->setData(0, CheckDelegate::SecondaryRole, target.locationText());
+    item->setData(0, CheckDelegate::SecondaryRole, CleanRules::riskName(target.risk)+"  ·  "+target.locationText());
     item->setData(0, CheckDelegate::ExpandedRole, false);
     item->setData(0, CatIndexRole, c);
     item->setData(0, TargetIndexRole, t);
@@ -566,6 +572,8 @@ QTreeWidgetItem *CleanPage::makeFolderItem(int c, int t)
 
     QStringList tooltipLines;
     tooltipLines << target.description;
+    tooltipLines << CleanRules::riskName(target.risk);
+    if (!target.impact.isEmpty() && target.impact!=target.description) tooltipLines<<target.impact;
     tooltipLines << QCoreApplication::translate("CloudClean", "清理目录：");
     for (const QString &dir : target.dirs) {
         tooltipLines << (QStringLiteral("  ") + dir);
@@ -857,9 +865,13 @@ void CleanPage::onSelectAll()
     if (m_mode != Mode::Ready) {
         return;
     }
-    for (int i = 0; i < m_tree->topLevelItemCount(); ++i) {
-        setSubtreeChecked(m_tree->topLevelItem(i), true);
-    }
+    // 与搜索的清理范围一致，隐藏项的选择保持不变。
+    for (auto &category:m_result.categories)
+        for (auto &target:category.targets)
+            for (auto &file:target.files)
+                if (file.matches) file.checked=target.risk==CleanRisk::Recommended;
+    for (int i=0;i<m_tree->topLevelItemCount();++i)
+        refreshSubtreeStates(m_tree->topLevelItem(i));
     updateSummary();
     m_tree->viewport()->update();
 }
@@ -892,8 +904,7 @@ void CleanPage::onCleanClicked()
                                         "· 搜索时仅清理匹配且已勾选的文件\n"
                                         "· 文件删除后不可恢复，请确认勾选内容无误")
                              .arg(Format::count(static_cast<quint64>(selectedFiles)), Format::bytes(selectedBytes));
-    if (!MessageDialog::confirm(this, QCoreApplication::translate("CloudClean", "确认清理垃圾文件？"), text,
-                                QCoreApplication::translate("CloudClean", "立即清理"), QCoreApplication::translate("CloudClean", "再想想"))) {
+    if (!CleanupDialogs::confirmFiles(this,m_config.appDataDir+"/settings.ini",m_result,text)) {
         return;
     }
 
@@ -1028,7 +1039,7 @@ void CleanPage::updateSummary()
                                ? QCoreApplication::translate("CloudClean", "  一键清理 (%1)").arg(Format::bytes(checkedBytes))
                                : QCoreApplication::translate("CloudClean", "  一键清理"));
     m_cleanButton->setEnabled(ready && checkedFiles > 0);
-    m_selectAllButton->setEnabled(ready && !m_result.isEmpty() && checkedFiles < m_result.totalFiles);
+    m_selectAllButton->setEnabled(ready && !m_result.isEmpty());
     m_selectNoneButton->setEnabled(ready && checkedFiles > 0);
 }
 

@@ -4,6 +4,338 @@
   <context>
     <name>CloudClean</name>
     <message>
+      <source>网页、代码和图形缓存，保留登录信息</source>
+      <translation>Web, code and GPU caches. Sign-ins are preserved.</translation>
+    </message>
+    <message>
+      <source>隐私痕迹</source>
+      <translation>Privacy traces</translation>
+    </message>
+    <message>
+      <source>最近文档快捷方式，保留原文件</source>
+      <translation>Recent document shortcuts only. Originals are kept.</translation>
+    </message>
+    <message>
+      <source>软件缓存</source>
+      <translation>App caches</translation>
+    </message>
+    <message>
+      <source>聊天、游戏和创作软件的可再生缓存</source>
+      <translation>Regenerable chat, gaming and media caches</translation>
+    </message>
+    <message>
+      <source>系统深度清理</source>
+      <translation>Deep cleanup</translation>
+    </message>
+    <message>
+      <source>归档日志、错误报告、转储及组件维护</source>
+      <translation>Archived logs, error reports, dumps and component servicing</translation>
+    </message>
+    <message>
+      <source>开发环境缓存</source>
+      <translation>Developer caches</translation>
+    </message>
+    <message>
+      <source>包管理器的下载缓存与旧日志，保留项目和依赖</source>
+      <translation>Download caches and old logs. Projects and dependencies are kept.</translation>
+    </message>
+    <message>
+      <source>系统空间管理</source>
+      <translation>System storage</translation>
+    </message>
+    <message>
+      <source>使用下方独立卡片操作，不计入一键清理</source>
+      <translation>Use the separate storage cards. Excluded from file cleanup.</translation>
+    </message>
+    <message>
+      <source>会丢失故障诊断资料，待发送的错误报告可能无法上报。</source>
+      <translation>Diagnostic evidence will be lost and pending error reports may not be sent.</translation>
+    </message>
+    <message>
+      <source>推荐清理</source>
+      <translation>Recommended</translation>
+    </message>
+    <message>
+      <source>谨慎清理</source>
+      <translation>Review first</translation>
+    </message>
+    <message>
+      <source>深度清理</source>
+      <translation>Deep cleanup</translation>
+    </message>
+    <message>
+      <source>系统管理</source>
+      <translation>System management</translation>
+    </message>
+    <message>
+      <source>下次使用时会重新生成缓存，首次加载可能变慢或消耗流量。</source>
+      <translation>Caches will be rebuilt. The next launch may take longer or use data.</translation>
+    </message>
+    <message>
+      <source>删除旧日志后将无法用它们排查历史故障。</source>
+      <translation>Old logs will no longer be available for troubleshooting.</translation>
+    </message>
+    <message>
+      <source>离线构建可能受影响，下次安装可能需要重新下载。保留已安装的依赖。</source>
+      <translation>Offline builds may be affected. Downloads may be needed again. Installed dependencies are kept.</translation>
+    </message>
+    <message>
+      <source>资源管理器图标缓存</source>
+      <translation>Explorer icon cache</translation>
+    </message>
+    <message>
+      <source>图标需要重新生成，可能暂时显示为空白。不会关闭资源管理器。</source>
+      <translation>Icons may appear blank while rebuilding. Explorer will not be stopped.</translation>
+    </message>
+    <message>
+      <source>Windows 更新归档日志</source>
+      <translation>Archived Windows Update logs</translation>
+    </message>
+    <message>
+      <source>组件服务旧日志</source>
+      <translation>Old servicing logs</translation>
+    </message>
+    <message>
+      <source>最近文档快捷方式</source>
+      <translation>Recent document shortcuts</translation>
+    </message>
+    <message>
+      <source>移除最近访问记录中的快捷方式，无法从这里再次打开。原文档不受影响。</source>
+      <translation>These shortcuts will disappear from recent items. Original documents are kept.</translation>
+    </message>
+    <message>
+      <source>Brave 网页缓存</source>
+      <translation>Brave web cache</translation>
+    </message>
+    <message>
+      <source>Vivaldi 网页缓存</source>
+      <translation>Vivaldi web cache</translation>
+    </message>
+    <message>
+      <source>Opera 网页缓存</source>
+      <translation>Opera web cache</translation>
+    </message>
+    <message>
+      <source>微信网页缓存</source>
+      <translation>WeChat web cache</translation>
+    </message>
+    <message>
+      <source>QQ 界面缓存</source>
+      <translation>QQ interface cache</translation>
+    </message>
+    <message>
+      <source>Steam 网页缓存</source>
+      <translation>Steam web cache</translation>
+    </message>
+    <message>
+      <source>VS Code 界面缓存</source>
+      <translation>VS Code interface cache</translation>
+    </message>
+    <message>
+      <source>Teams 网页缓存</source>
+      <translation>Teams web cache</translation>
+    </message>
+    <message>
+      <source>Discord 界面缓存</source>
+      <translation>Discord interface cache</translation>
+    </message>
+    <message>
+      <source>Adobe 媒体缓存</source>
+      <translation>Adobe media cache</translation>
+    </message>
+    <message>
+      <source>npm 旧日志</source>
+      <translation>npm logs</translation>
+    </message>
+    <message>
+      <source>pip 下载缓存</source>
+      <translation>pip download cache</translation>
+    </message>
+    <message>
+      <source>NuGet HTTP 缓存</source>
+      <translation>NuGet HTTP cache</translation>
+    </message>
+    <message>
+      <source>Gradle 后台进程日志</source>
+      <translation>Gradle daemon logs</translation>
+    </message>
+    <message>
+      <source>Maven 下载失败标记</source>
+      <translation>Maven failed download markers</translation>
+    </message>
+    <message>
+      <source>仅移除失败标记，下次构建可能重试下载。保留本地仓库里的依赖。</source>
+      <translation>Only failed download markers are removed. Builds may retry downloads. Dependencies are kept.</translation>
+    </message>
+    <message>
+      <source>已取消授权，未执行操作。</source>
+      <translation>Authorization cancelled. Nothing was run.</translation>
+    </message>
+    <message>
+      <source>Windows 未能完成操作，错误码 %1。</source>
+      <translation>Windows could not complete the operation. Error %1.</translation>
+    </message>
+    <message>
+      <source>没有找到可清理的记录。</source>
+      <translation>No history entries found.</translation>
+    </message>
+    <message>
+      <source>已移除 %1 个值，跳过或失败 %2 个。备份目录：%3</source>
+      <translation>Removed %1 values. Skipped or failed: %2. Backup folder: %3</translation>
+    </message>
+    <message>
+      <source>沙盒已阻止真实系统操作。</source>
+      <translation>Sandbox blocked the system operation.</translation>
+    </message>
+    <message>
+      <source>操作完成，请自行安排重启。</source>
+      <translation>Operation complete. Restart when convenient.</translation>
+    </message>
+    <message>
+      <source>系统操作已完成。</source>
+      <translation>System operation completed.</translation>
+    </message>
+    <message>
+      <source>每次清理敏感项前提示后果</source>
+      <translation>Show consequences before each sensitive cleanup</translation>
+    </message>
+    <message>
+      <source>请核对清理后果</source>
+      <translation>Review cleanup consequences</translation>
+    </message>
+    <message>
+      <source>可在「清理范围」重新开启。最终确认不会关闭。</source>
+      <translation>Re-enable in Cleanup scope. Final confirmation always stays on.</translation>
+    </message>
+    <message>
+      <source>继续核对</source>
+      <translation>Continue review</translation>
+    </message>
+    <message>
+      <source>确认执行</source>
+      <translation>Run action</translation>
+    </message>
+    <message>
+      <source>清理范围</source>
+      <translation>Cleanup scope</translation>
+    </message>
+    <message>
+      <source>浏览器历史、下载记录和 Cookie 请在浏览器中按 Ctrl+Shift+Delete 后按需选择。删除 Cookie 可能退出登录，清理历史可能影响同步设备。</source>
+      <translation>Use Ctrl+Shift+Delete in your browser to review history, download records and cookies. Removing cookies may sign you out. History changes can sync to other devices.</translation>
+    </message>
+    <message>
+      <source>仅推荐项默认勾选。谨慎项和深度项需手选，系统管理单独确认。列表只显示有结果的类别。</source>
+      <translation>Only recommended files are preselected. Review and deep items require selection. System actions are separate. Empty groups are hidden.</translation>
+    </message>
+    <message>
+      <source>保存设置</source>
+      <translation>Save settings</translation>
+    </message>
+    <message>
+      <source>单独确认 · 不参与一键清理</source>
+      <translation>Separate confirmation</translation>
+    </message>
+    <message>
+      <source>Windows 清理</source>
+      <translation>Windows cleanup</translation>
+    </message>
+    <message>
+      <source>打开磁盘清理</source>
+      <translation>Open Disk Cleanup</translation>
+    </message>
+    <message>
+      <source>请在 Windows 中核对更新清理和传递优化文件。清除更新文件可能限制补丁卸载，缓存可能需要重新下载。</source>
+      <translation>Review Windows Update and Delivery Optimization files in Windows. Cleanup may limit update removal and require new downloads.</translation>
+    </message>
+    <message>
+      <source>打开存储设置</source>
+      <translation>Open Storage settings</translation>
+    </message>
+    <message>
+      <source>在临时文件中检查旧系统 Windows.old。移除后无法回退到旧版本，旧用户文件也可能丢失。请先备份，谨慎勾选下载文件夹。</source>
+      <translation>Review Windows.old in Temporary files. Removing it prevents rollback and can remove old user files. Back up first and check the Downloads selection.</translation>
+    </message>
+    <message>
+      <source>清理旧组件</source>
+      <translation>Clean up old components</translation>
+    </message>
+    <message>
+      <source>由 DISM 清理已被替代的组件版本，移除后无法恢复。需要管理员授权，可能耗时较长。请勿关闭计算机。</source>
+      <translation>DISM permanently removes superseded component versions. Requires administrator approval and may take a while. Keep the computer on.</translation>
+    </message>
+    <message>
+      <source>休眠</source>
+      <translation>Hibernate</translation>
+    </message>
+    <message>
+      <source>关闭休眠</source>
+      <translation>Disable hibernation</translation>
+    </message>
+    <message>
+      <source>将移除休眠文件并停用休眠、快速启动和混合睡眠。睡眠期间断电可能丢失未保存的工作。请先保存文件。</source>
+      <translation>Removes the hibernation file and disables hibernation, Fast Startup and hybrid sleep. Power loss during sleep may lose unsaved work. Save your files first.</translation>
+    </message>
+    <message>
+      <source>启用休眠</source>
+      <translation>Enable hibernation</translation>
+    </message>
+    <message>
+      <source>将重新分配休眠文件，占用系统盘空间。需要管理员授权。</source>
+      <translation>Allocates disk space for the hibernation file. Requires administrator approval.</translation>
+    </message>
+    <message>
+      <source>还原与回收站</source>
+      <translation>Restore &amp; bin</translation>
+    </message>
+    <message>
+      <source>打开系统保护</source>
+      <translation>Open System Protection</translation>
+    </message>
+    <message>
+      <source>由 Windows 管理系统还原空间。删除还原点后，无法再用这些还原点恢复系统。</source>
+      <translation>Manage restore space in Windows. Deleted restore points cannot be used to recover the system.</translation>
+    </message>
+    <message>
+      <source>查看回收站</source>
+      <translation>Review Recycle Bin</translation>
+    </message>
+    <message>
+      <source>将打开回收站供你逐项核对。清空后无法再从回收站还原文件。</source>
+      <translation>Review items in the Recycle Bin. Files cannot be restored from it after emptying.</translation>
+    </message>
+    <message>
+      <source>仅删除当前用户对应的历史记录，原文件保留。备份可能包含隐私文本，可从注册表备份还原。资源管理器可能需刷新。</source>
+      <translation>Only the selected history for this user is removed. Original files are kept. Registry backups may contain private text and can be restored. Explorer may need a refresh.</translation>
+    </message>
+    <message>
+      <source>隐私记录</source>
+      <translation>Privacy</translation>
+    </message>
+    <message>
+      <source>清除运行记录</source>
+      <translation>Clear Run history</translation>
+    </message>
+    <message>
+      <source>清除资源管理器搜索记录</source>
+      <translation>Clear Explorer search history</translation>
+    </message>
+    <message>
+      <source>正在执行，请稍候…</source>
+      <translation>Working…</translation>
+    </message>
+    <message>
+      <source>沙盒中仅供预览</source>
+      <translation>Preview only in sandbox mode</translation>
+    </message>
+    <message>
+      <source>选择推荐项</source>
+      <translation>Select recommended</translation>
+    </message>
+    <message>
+      <source>仅默认勾选推荐项。谨慎和深度项请先核对，删除不可撤销。</source>
+      <translation>Only recommended items are preselected. Review other items before permanent deletion.</translation>
+    </message>
+    <message>
       <source>增大数值</source>
       <translation>Increase value</translation>
     </message>

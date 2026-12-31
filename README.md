@@ -1,4 +1,4 @@
-# 云净清理 CloudClean（v1.11.2 · Windows）
+# 云净清理 CloudClean（v1.12.0 · Windows）
 
 Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理和硬件检测工具，使用 **C++17 + Qt 6.12.0（MinGW 64 位）** 开发。
 
@@ -9,7 +9,17 @@ Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理
 
 项目源代码按 [GNU GPL 3.0](LICENSE)（SPDX: GPL-3.0-only）发布。请从 [GitHub Releases](https://github.com/Limit-fly/CloudClean/releases) 获取发布包。仓库不包含本机扫描结果、私有测试数据和生成的二进制文件。
 
-[Code signing policy · 签名策略与配置](docs/code-signing.md) · [GitHub 签名与发布流程](https://github.com/Limit-fly/CloudClean/actions/workflows/signed-release.yml)。v1.11.2 及此前版本未签名，正式签名需获得 SignPath Foundation 批准。默认运行仅在隔离环境中演练。
+[Code signing policy · 签名策略与配置](docs/code-signing.md) · [GitHub 签名与发布流程](https://github.com/Limit-fly/CloudClean/actions/workflows/signed-release.yml)。v1.12.0 及此前版本未签名，正式签名需获得 SignPath Foundation 批准。默认运行仅在隔离环境中演练。
+
+## v1.12.0 八类清理与系统空间管理
+
+清理页覆盖系统临时文件、用户临时文件、浏览器缓存、隐私痕迹、软件缓存、系统深度清理、开发环境缓存和系统空间管理。扫描结果只显示有匹配文件的分类，系统空间管理始终使用独立卡片。
+
+- 默认只勾选推荐项。谨慎、深度项目需要手选。敏感操作列出具体影响，取消「每次清理敏感项前提示后果」后仍有最终确认，可在「清理范围」恢复提醒。
+- 系统卡片可打开 Windows 磁盘清理、存储设置、系统保护和回收站。组件清理由 DISM 执行，休眠通过 powercfg 管理。关闭休眠会影响快速启动和混合睡眠，删除旧系统将无法回退。请先备份。
+- 运行和资源管理器搜索记录分别确认，删除前在本机生成注册表备份。备份可能含敏感文本，请妥善保管。浏览器历史、下载记录和 Cookie 请在对应浏览器内按 Ctrl+Shift+Delete 自行选择。
+
+Only recommended items are selected by default. Review and deep cleanup require manual selection. The optional impact warning can be restored in **Cleanup scope**. Final confirmation stays enabled. System storage actions are separate from file cleanup. Windows handles component maintenance, hibernation and system storage. Run and Explorer search histories have separate controls and local registry backups that may contain private text. Manage cookies, browsing history and download history in your browser.
 
 ## v1.11.2 复选框、滚动条与弹窗
 
@@ -75,7 +85,7 @@ In **Appearance → Dynamic themes**, scroll through 19 built-in scenes. The 11 
 
 ![卸载列表深色模式示例，使用沙盒测试数据](docs/themes/uninstall-dark.png)
 
-[查看浅色模式示例](docs/themes/uninstall-light.png) · [下载安装版及便携版](https://github.com/Limit-fly/CloudClean/releases/tag/v1.11.2)
+[查看浅色模式示例](docs/themes/uninstall-light.png) · [下载安装版及便携版](https://github.com/Limit-fly/CloudClean/releases/tag/v1.12.0)
 
 ## 动态主题与高清背景
 
@@ -120,12 +130,12 @@ In **Appearance → Dynamic themes**, scroll through 19 built-in scenes. The 11 
 
 ## 安装与更新
 
-- [单文件安装版 EXE](https://github.com/Limit-fly/CloudClean/releases/download/v1.11.2/CloudClean-1.11.2-win64-setup.exe) 支持简体中文和英文，可离线安装到当前用户目录，默认创建开始菜单入口，可选桌面快捷方式。可在 Windows 已安装应用中卸载，用户配置和备份保留。
-- [便携版 ZIP](https://github.com/Limit-fly/CloudClean/releases/download/v1.11.2/CloudClean-1.11.2-win64.zip) 完整解压后直接运行。在线更新仍使用 ZIP，安装版和便携版的应用程序文件相同。
+- [单文件安装版 EXE](https://github.com/Limit-fly/CloudClean/releases/download/v1.12.0/CloudClean-1.12.0-win64-setup.exe) 支持简体中文和英文，可离线安装到当前用户目录，默认创建开始菜单入口，可选桌面快捷方式。可在 Windows 已安装应用中卸载，用户配置和备份保留。
+- [便携版 ZIP](https://github.com/Limit-fly/CloudClean/releases/download/v1.12.0/CloudClean-1.12.0-win64.zip) 完整解压后直接运行。在线更新仍使用 ZIP，安装版和便携版的应用程序文件相同。
 
 - **启动检查默认关闭**，从 v1.5.0 或更早版本首次升级后需要重新勾选。左侧 **设置 → 软件更新** 可开启「自动更新（启动时检查）」或直接点击「检查更新」。关于页也保留手动入口。发现新版本时可以选择稍后再说，只有确认“更新并重启”后才开始下载。
 - 校验并解压到安装目录下的临时文件夹，退出旧进程后逐项备份、替换并重启。遇到文件占用或新版启动失败时尝试恢复旧版。详见[更新流程和回滚限制](docs/windows-integration.md#在线更新)。
-- **如果旧版弹出黑色更新框**，请关闭弹窗并退出旧程序，完整解压 v1.11.2 到可写的新目录，打开新目录中的 CloudClean.exe。v1.3.0 或更早版本也请手动升级。请保留 CloudClean.Update.exe 及所有依赖。建议使用独立目录，避免放在需要提权的位置。
+- **如果旧版弹出黑色更新框**，请关闭弹窗并退出旧程序，完整解压 v1.12.0 到可写的新目录，打开新目录中的 CloudClean.exe。v1.3.0 或更早版本也请手动升级。请保留 CloudClean.Update.exe 及所有依赖。建议使用独立目录，避免放在需要提权的位置。
 - 在左侧 **外观设置** 预览主题，切换深浅模式，调整强调色、顶栏颜色及圆角。点击“应用主题”保存，取消会恢复原设置。为保证文字可读性，程序会调整过亮的按钮或顶栏颜色。
 
 | 云净伙伴 · 浅色 | 云朵红 · 浅色 |
@@ -161,7 +171,7 @@ node scripts/make-gallery.cjs
 - **强制卸载和残留清理**。非 MSI 桌面程序可跳过原卸载器，检查独立程序目录、同名应用数据、产品专属注册表键和指向安装目录的引用。强制模式还可移除卸载记录。候选项默认不选。逐项核对后再确认，**文件永久删除，注册表备份无法恢复个人文件**。此模式不会终止进程、强拆服务或处理驱动。
 - **注册表清理 → 还原备份**。新增 32 位视图相关位置和 MuiCache 公司名记录检查。仅失效 MuiCache 值默认选中。备份按单个值或完整子键分开，选择可信的 .reg 文件，再按 Windows 提示确认导入。
 - **语言切换**位于左侧「关于软件」下方。没有后台任务时可直接切换简体中文与英语，保留当前页面并重新加载界面，未执行的勾选和筛选会重置。偏好写入应用数据目录的 `settings.ini`。历史摘要、操作系统和第三方软件提供的文本保留原文。英文翻译源在 `i18n/cloudclean_en.ts`，qmake 构建时调用 lrelease 嵌入程序。
-- **清理**新增服务账户、应用包、DirectX 和缩略图规则。诊断日志和崩溃转储需手动勾选。搜索时只清理匹配且勾选的文件。旧系统、回收站和更新缓存改由页面底部的 Windows 存储设置入口管理。
+- **清理**新增服务账户、应用包、DirectX 和缩略图规则。诊断日志和崩溃转储需手动勾选。搜索时只清理匹配且勾选的文件。旧系统、回收站和更新缓存由独立的系统空间管理卡片交给 Windows 处理。
 
 参考和验证范围见 [Windows 功能说明](docs/windows-integration.md)。
 
@@ -175,7 +185,7 @@ node scripts/make-gallery.cjs
 
 ### 1. 使用便携版
 
-可直接运行 `dist/CloudClean/` 内的程序，或完整解压 `dist/CloudClean-1.11.2-win64.zip` 后运行。请保留同目录下的 Qt 运行库与平台插件。
+可直接运行 `dist/CloudClean/` 内的程序，或完整解压 `dist/CloudClean-1.12.0-win64.zip` 后运行。请保留同目录下的 Qt 运行库与平台插件。
 
 ```text
 双击  scripts\run.bat        （等价于运行 dist\CloudClean\CloudClean.exe）
@@ -248,9 +258,9 @@ mingw32-make -j4 release
   - 不跟随符号链接 / 目录联接；拒绝删除非普通文件；跳过只读文件和多硬链接文件，删除前检查文件标识、创建时间、修改时间、大小及最终路径；
   - 被占用 / 权限不足的文件跳过并在结果中如实报告；清理后只回收本次涉及目录下的空子目录，不删除清理目标根目录。
 
-**清理规则表**（src/core/CleanRules.cpp）
+**清理规则表**（src/core/CleanRules.cpp、src/core/ExtraCleanRules.cpp、src/core/StorageActions.cpp）
 
-除浏览器缓存外，保留最近 24 小时内修改的文件。清单不包含零字节文件、只读文件及重解析点。临时目录可能有用户自行存放的资料，确认前请检查具体文件。
+除浏览器缓存外，保留最近 24 小时内修改的文件。普通临时目录只匹配 .tmp、.temp、.log 和 .cache。跳过零字节、只读、系统属性、多硬链接文件和重解析点。删除前再次检查路径、规则、文件标识、大小和时间。临时目录可能有用户自行存放的资料，确认前请检查具体文件。
 
 | 分类 | 清理目标 | 范围 |
 | --- | --- | --- |
@@ -258,9 +268,15 @@ mingw32-make -j4 release
 | 用户临时文件 | 当前用户 | LocalAppData/Temp、指向用户根或本地应用数据根下 Temp 或 Tmp 的 TEMP/TMP |
 | 用户临时文件 | 应用包、着色器、缩略图 | Packages/*/TempState、D3DSCache、Microsoft/Windows/Explorer 下的 thumbcache_*.db（仅本层） |
 | 用户临时文件 | 应用崩溃转储 | CrashDumps 目录的 .dmp 文件 |
-| 系统日志与错误报告 | CBS 和 DISM | CbsPersist_*.log、CbsPersist_*.cab、dism.log.bak |
-| 系统日志与错误报告 | Windows 错误报告 | ProgramData 和 LocalAppData 下 Microsoft/Windows/WER 的 ReportArchive、ReportQueue |
-| 系统日志与错误报告 | 系统崩溃转储 | Windows/Minidump 下的 .dmp 文件和 Windows/MEMORY.DMP |
+| 系统深度清理 | 归档日志 | CBS 归档、dism.log.bak、7 天前的 WindowsUpdate.*.etl |
+| 系统深度清理 | Windows 错误报告 | ProgramData 和 LocalAppData 下 Microsoft/Windows/WER 的报告 |
+| 系统深度清理 | 系统崩溃转储 | Windows/Minidump 下的 .dmp 文件和 Windows/MEMORY.DMP |
+| 用户临时文件 | 图标缓存 | Explorer 下的 iconcache_*.db |
+| 隐私痕迹 | 最近文档 | Recent 本层的 .lnk，保留目标文档 |
+| 软件缓存 | 微信、QQ、Steam、VS Code、Teams、Discord、Adobe | 指定的界面缓存和媒体缓存格式 |
+| 开发环境缓存 | npm、Gradle、pip、NuGet、Maven | 日志、HTTP 下载缓存或失败标记，保留项目依赖 |
+| 系统空间管理 | Windows 清理、组件维护、休眠、还原与回收站、隐私记录 | 独立操作，沙盒只供预览 |
+| 浏览器缓存 | Brave、Vivaldi 和 Opera | 仅指定目录的可识别缓存文件 |
 | 浏览器缓存 | Chrome 和 Edge | 各配置目录下的 Cache、Code Cache、GPUCache |
 | 浏览器缓存 | Firefox | 各配置目录下的 cache2、startupCache |
 

@@ -83,6 +83,20 @@ void collectDirectory(const QString &dirPath, const TargetRule &rule, QSet<QStri
             QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
         for (const QFileInfo &fi : entries) {
             if (cancel && cancel->load()) return;
+#ifdef Q_OS_WIN
+            // Qt 将 .lnk 视作链接。只在 Recent 本层用原生句柄检查快捷方式文件本身，
+            // 不解析目标，不读取它指向的文档，也不进入指向的目录。
+            if (rule.id=="t_recent" && CleanRules::allows(rule,fi.fileName())) {
+                JunkFile link;
+                const auto key=fi.absoluteFilePath().toLower();
+                if (!seen.contains(key) && FileSafety::snapshot(fi,rule.minimumHours,link)) {
+                    seen.insert(key);
+                    link.checked=false;
+                    files.append(link);
+                }
+                continue;
+            }
+#endif
             if (isLinkLike(fi)) {
                 continue; // 不跟随符号链接 / 目录联接
             }
@@ -95,7 +109,7 @@ void collectDirectory(const QString &dirPath, const TargetRule &rule, QSet<QStri
             if (!fi.isFile()) {
                 continue;
             }
-            if (!rule.nameFilters.isEmpty() && !QDir::match(rule.nameFilters, fi.fileName())) {
+            if (!CleanRules::allows(rule,fi.fileName())) {
                 continue;
             }
             const qint64 size = fi.size();
@@ -111,7 +125,7 @@ void collectDirectory(const QString &dirPath, const TargetRule &rule, QSet<QStri
             if (!FileSafety::snapshot(fi, rule.minimumHours, file))
                 continue;
             seen.insert(key);
-            file.checked = rule.recommended;
+            file.checked = rule.risk==CleanRisk::Recommended;
             files.append(file);
         }
     }
@@ -179,6 +193,8 @@ CleanScanResult FileScanner::scan(const ProgressFn &progress, const std::atomic_
 
             CleanTarget target;
             target.id = rule.id;
+            target.risk=rule.risk;
+            target.impact=rule.impact;
             target.name = rule.name;
             target.description = rule.description;
 
@@ -196,7 +212,7 @@ CleanScanResult FileScanner::scan(const ProgressFn &progress, const std::atomic_
                         JunkFile file;
                         if (!FileSafety::snapshot(fi, rule.minimumHours, file))
                             continue;
-                        file.checked = rule.recommended;
+                        file.checked = rule.risk==CleanRisk::Recommended;
                         target.files.append(file);
                     }
                 }

@@ -33,6 +33,7 @@
 #include <QTcpSocket>
 #include <QNetworkProxy>
 #include "core/CleanEngine.h"
+#include "core/StorageActions.h"
 #include "core/LargeFiles.h"
 #include "core/Uninstaller.h"
 #include "core/AppResidue.h"
@@ -256,7 +257,7 @@ static SandboxFixture buildSandbox(const QString &baseDir)
     add(win + "/ServiceProfiles/LocalService/AppData/Local/Temp/service.tmp", 4096);
     add(win + "/Logs/CBS/CbsPersist_123.cab", 1024);
     add(win + "/Logs/DISM/dism.log.bak", 2048);
-    add(local + "/Packages/Vendor.App/TempState/x", 4096);
+    add(local + "/Packages/Vendor.App/TempState/x.tmp", 4096);
     add(local + "/D3DSCache/test.bin", 2048);
     add(local + "/Microsoft/Windows/Explorer/thumbcache_96.db", 1024);
     exclude(local + "/Microsoft/Windows/Explorer/other.db", 1024);
@@ -348,7 +349,7 @@ static void testSandboxScanAndClean(const QString &tempRoot)
 
     SandboxFixture fx = buildSandbox(tempRoot);
     int progressCalls = 0;
-    const CleanScanResult result = scanSandbox(fx, &progressCalls);
+    CleanScanResult result = scanSandbox(fx, &progressCalls);
 
     check(!result.canceled, QStringLiteral("扫描正常完成"));
     check(result.categories.size() == 4, QStringLiteral("扫描到 4 个分类"), QString::number(result.categories.size()));
@@ -427,6 +428,11 @@ static void testSandboxScanAndClean(const QString &tempRoot)
     const QString fMemory = QDir::cleanPath(fx.env.windowsDir + "/MEMORY.DMP");
     const QString fRecycle = QDir::cleanPath(fx.env.recycleBin + "/S-1-5-21-1000/$RABC123.txt");
     selected << fTempA << fTempSub << fChrome << fMemory << fRecycle;
+    check(!engine.cleanSelected(result,{fMemory}).removedFiles && fileExists(fMemory),
+          "即使路径出现在调用参数中也不得删除未选中的转储");
+    for (auto &category:result.categories)
+        for (auto &target:category.targets)
+            for (auto &file:target.files) if (file.path==fMemory) file.checked=true;
     const quint64 expectedFreed = 1048576 + 524288 + 1048576 + 2097152;
 
     int progressDone = 0;
@@ -510,6 +516,137 @@ static void testSandboxScanAndClean(const QString &tempRoot)
 // ---------------------------------------------------------------------------
 // D + E. 注册表
 // ---------------------------------------------------------------------------
+
+static void testCleanupProfiles(const QString &tempRoot)
+{
+    section("八类清理与敏感数据保护");
+    const auto env=CleanEnvironment::sandboxAt(tempRoot+"/cleanup-profiles");
+    const auto l=env.localAppData, r=env.roaming, w=env.windowsDir;
+    const QStringList recommended{w+"/Temp/old.tmp",l+"/Temp/stale.log",
+        l+"/BraveSoftware/Brave-Browser/User Data/Default/Cache/Cache_Data/f_000012",
+        l+"/Vivaldi/User Data/Profile 1/GPUCache/data_0",l+"/Opera Software/Opera Stable/Cache/index"};
+    const QStringList review{r+"/Microsoft/Windows/Recent/example.lnk",l+"/Microsoft/Windows/Explorer/iconcache_32.db",
+        r+"/Code/Cache/Cache_Data/abc.bin",r+"/Tencent/QQ/GPUCache/data_1",
+        r+"/Tencent/WeChat/All Users/Cef/Code Cache/js/f_000011",l+"/Steam/htmlcache/Default/Cache/index",
+        r+"/Microsoft/Teams/Cache/data_0",r+"/discord/GPUCache/data_1",r+"/Adobe/Common/Media Cache Files/test.pek",
+        l+"/npm-cache/_logs/old-debug-0.log",l+"/pip/Cache/http-v2/0/abc.body",l+"/NuGet/v3-cache/x/test.dat",
+        env.home+"/.gradle/daemon/8.7/daemon-123.out.log",env.home+"/.m2/repository/group/artifact.jar.lastUpdated",
+        w+"/Minidump/test.dmp",w+"/Logs/CBS/CbsPersist_123.bak"};
+    const QStringList protectedFiles{w+"/Temp/notes.txt",l+"/Temp/user.docx",w+"/Temp/app.dll",w+"/Temp/setup.msi",
+        w+"/WinSxS/control.tmp",w+"/Installer/keep.msp",env.root+"Windows.old/Users/file.tmp",
+        env.root+"hiberfil.sys",env.recycleBin+"/user/$Rfile",r+"/Microsoft/Windows/Recent/Original.docx",
+        r+"/Microsoft/Windows/Recent/sub/other.lnk",r+"/Code/User/settings.json",r+"/Code/Cache/notes.txt",
+        r+"/Tencent/QQ/Cache/chat.db",r+"/Tencent/WeChat/Msg/keep.db",l+"/Steam/htmlcache/Default/Cookies",
+        l+"/pip/Cache/wheels/pinned.whl",env.home+"/.m2/repository/group/artifact.jar",
+        env.home+"/.gradle/gradle.properties",l+"/BraveSoftware/Brave-Browser/User Data/Default/History"};
+    for (const auto &p:recommended+review+protectedFiles) makeFile(p,128);
+    // QFileInfo::exists 对 Windows 快捷方式检查的是目标，窗口快捷方式文件本身要单独验证。
+    const auto intact=[](const QStringList &paths) {
+        QStringList changed;
+        for (const auto &path:paths) {
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly) || file.readAll()!=QByteArray(128,'x')) changed<<path;
+        }
+        return changed.join("; ");
+    };
+    check(intact(recommended+review+protectedFiles).isEmpty(),"全部测试样本写入成功",intact(recommended+review+protectedFiles));
+    auto result=FileScanner(env).scan();
+    check(CleanRules::categories().size()==8 && result.categories.size()==7,"七类文件结果与独立系统空间管理");
+    const auto initial=result.checkedPaths();
+    check(initial.size()==recommended.size() && std::all_of(recommended.begin(),recommended.end(),
+        [&](const auto &p){return initial.contains(p);}),"默认仅勾选推荐目标");
+    check(result.totalFiles==recommended.size()+review.size() &&
+        std::all_of(review.begin(),review.end(),[&](const auto &p){return targetContainsPath(result,p);}),
+        "隐私、软件、开发和深度规则命中测试样本",QString::number(result.totalFiles));
+    CleanEngine engine(env);
+    const auto first=engine.cleanSelected(result,QSet<QString>(initial.begin(),initial.end()));
+    check(first.removedFiles==recommended.size() && first.bytesFreed==quint64(recommended.size()*128)
+          && intact(review+protectedFiles).isEmpty(),"真实删除推荐样本，保留全部敏感项",intact(review+protectedFiles));
+    result=FileScanner(env).scan();
+    for(auto &c:result.categories) for(auto &t:c.targets) for(auto &f:t.files) f.checked=true;
+    const auto selected=result.checkedPaths();
+    const auto second=engine.cleanSelected(result,QSet<QString>(selected.begin(),selected.end()));
+    check(second.removedFiles==review.size() && !second.failedFiles && FileScanner(env).scan().isEmpty(),
+          "明确选择后真实删除诊断、快捷方式与应用缓存样本",QString::number(second.removedFiles));
+    check(intact(protectedFiles).isEmpty(),
+          "保留系统组件、补丁、用户文档、聊天、浏览记录和开发依赖",intact(protectedFiles));
+    AppConfig config;
+    config.env=env;
+    check(StorageActions::execute(StorageActions::Action::Components,config).contains("沙盒")
+          && StorageActions::execute(StorageActions::Action::RunHistory,config).contains("沙盒"),
+          "沙盒阻断系统组件维护和真实历史操作");
+#ifdef Q_OS_WIN
+    // 真正的快捷方式指向沙盒内的文档。修改 .lnk 自身的时间，不能修改目标。
+    const auto original=r+"/Microsoft/Windows/Recent/Original.docx";
+    const auto shortcut=r+"/Microsoft/Windows/Recent/actual.lnk";
+    const bool linked=QFile::link(original,shortcut);
+    QFile link(shortcut);
+    const bool aged=linked && link.open(QIODevice::ReadWrite)
+        && link.setFileTime(QDateTime::currentDateTimeUtc().addDays(-3),QFileDevice::FileModificationTime);
+    link.close();
+    auto links=FileScanner(env).scan();
+    for (auto &category:links.categories) for (auto &target:category.targets)
+        for (auto &file:target.files) file.checked=true;
+    check(aged && links.totalFiles==1 && CleanEngine(env).cleanSelected(links,{shortcut}).removedFiles==1
+        && GetFileAttributesW(reinterpret_cast<LPCWSTR>(shortcut.utf16()))==INVALID_FILE_ATTRIBUTES
+        && intact({original}).isEmpty(),"实际删除 Windows 快捷方式，逐字节保留目标文档");
+#endif
+}
+
+#if defined(Q_OS_WIN) && defined(CLOUDCLEAN_TESTS)
+static void testPrivateHistory(const QString &tempRoot)
+{
+    const auto root=QStringLiteral("Software\\CloudCleanHistoryTest_%1").arg(QCoreApplication::applicationPid());
+    if (regKeyExists(root)) { check(false,"历史测试键冲突"); return; }
+    AppConfig config;
+    config.env.sandbox=false;
+    config.backupRoot=tempRoot+"/history-backups";
+    const auto run=root+"\\RunMRU",search=root+"\\WordWheelQuery";
+    regSetString(run,"a","test command");
+    regSetString(run,"MRUList","a");
+    regSetString(run,"keep","unchanged");
+    regSetString(search,"keep","unchanged");
+    HKEY key=regCreateKey(search);
+    if (key) {
+        const BYTE bytes[]={1,0,2,0,0,0};
+        RegSetValueExW(key,L"0",0,REG_BINARY,bytes,sizeof(bytes));
+        RegSetValueExW(key,L"MRUListEx",0,REG_BINARY,bytes,sizeof(bytes));
+        RegCloseKey(key);
+    }
+    QList<RegistryEntry> entries;
+    for (const auto &path:{run,search}) {
+        const QStringList names=path==run ? QStringList{"a","MRUList"} : QStringList{"0","MRUListEx"};
+        for (const auto &name:names) {
+            RegistryEntry e;
+            e.subKey=path; e.valueName=name;
+            e.snapshot=RegistryCleaner::capture(e);
+            entries.append(e);
+        }
+    }
+    StorageActions::execute(StorageActions::Action::RunHistory,config);
+    check(!regValueExists(run,"a") && !regValueExists(run,"MRUList") && regValueExists(run,"keep")
+        && regValueExists(search,"0"),"运行记录清理保留无关值和搜索记录");
+    StorageActions::execute(StorageActions::Action::SearchHistory,config);
+    check(!regValueExists(search,"0") && !regValueExists(search,"MRUListEx") && regValueExists(search,"keep"),
+        "搜索记录清理仅移除预期二进制值");
+    int restored=0;
+    for (const auto &dir:QDir(config.backupRoot).entryInfoList(QDir::Dirs|QDir::NoDotAndDotDot)) {
+        for (const auto &file:QDir(dir.absoluteFilePath()).entryInfoList({"*.reg"},QDir::Files)) {
+            QFile backup(file.absoluteFilePath());
+            if (!backup.open(QIODevice::ReadOnly)) continue;
+            const auto bytes=backup.readAll();
+            // 只允许原样导入本次测试键的四份已知快照。
+            if (std::any_of(entries.begin(),entries.end(),[&](const auto &e){return !bytes.isEmpty() && e.snapshot==bytes;})
+                && QProcess::execute(qEnvironmentVariable("SystemRoot")+"/System32/reg.exe",
+                    {"import",QDir::toNativeSeparators(file.absoluteFilePath()),"/reg:64"})==0) ++restored;
+        }
+    }
+    check(restored==4 && std::all_of(entries.begin(),entries.end(),[](const auto &e){
+        return !e.snapshot.isEmpty() && RegistryCleaner::capture(e)==e.snapshot;
+    }),"Windows 实际导入并逐字节还原运行和搜索记录");
+    regDeleteSubKey(root);
+}
+#endif
 
 static void testWindowsTools(const QString &tempRoot)
 {
@@ -1305,13 +1442,17 @@ int main(int argc, char *argv[])
     testFormatAndConfig(temp.path());
     testSandboxScanAndClean(temp.path());
     testWindowsTools(temp.path());
+    testCleanupProfiles(temp.path());
+#if defined(Q_OS_WIN) && defined(CLOUDCLEAN_TESTS)
+    testPrivateHistory(temp.path());
+#endif
     testRemoval(temp.path());
     section(QStringLiteral("在线更新元数据验证"));
     ReleaseAsset release;
-    const QByteArray metadata = R"({"draft":false,"prerelease":false,"tag_name":"v1.11.2","assets":[{"name":"CloudClean-1.11.2-win64.zip","size":103,"digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","browser_download_url":"https://github.com/Limit-fly/CloudClean/releases/download/v1.11.2/CloudClean-1.11.2-win64.zip"}]})";
-    check(ReleaseClient::parse(metadata,"1.11.1",release) == ReleaseClient::Available
-          && release.sha256.size()==32 && release.version=="1.11.2",QStringLiteral("按版本号识别更高的正式版"));
-    check(ReleaseClient::parse(metadata,"1.11.2",release) == ReleaseClient::Current
+    const QByteArray metadata = R"({"draft":false,"prerelease":false,"tag_name":"v1.12.0","assets":[{"name":"CloudClean-1.12.0-win64.zip","size":103,"digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","browser_download_url":"https://github.com/Limit-fly/CloudClean/releases/download/v1.12.0/CloudClean-1.12.0-win64.zip"}]})";
+    check(ReleaseClient::parse(metadata,"1.11.2",release) == ReleaseClient::Available
+          && release.sha256.size()==32 && release.version=="1.12.0",QStringLiteral("按版本号识别更高的正式版"));
+    check(ReleaseClient::parse(metadata,"1.12.0",release) == ReleaseClient::Current
           && ReleaseClient::parse(metadata,"2.0.0",release) == ReleaseClient::Current,QStringLiteral("禁止重复更新或降级"));
     for (const auto &bad : {QByteArray(metadata).replace("github.com","example.org"),
                             QByteArray(metadata).replace("sha256","md5"),

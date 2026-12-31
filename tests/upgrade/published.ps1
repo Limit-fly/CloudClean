@@ -13,13 +13,16 @@ $target=$Matches[1]
 if ($env:EXPECTED_TAG -and $latest.tag_name -ne $env:EXPECTED_TAG) { throw 'Latest release differs from event' }
 # Pin the original client to its published ZIP digest. Before a release,
 # a manual run exercises the previous pair of public versions.
-$from='1.11.1'
-$digest='619CAA9A7FD97A1D00A80967FD76FF768D4007B7E6E13E5F79B00962932C8BE2'
+$from='1.11.2'
+$digest='12521ABB85D720295FADEEAA90E8E9E1C51D98223189A4ADAD0B9FA28FBE284E'
 if ($env:PREVIOUS_VERSION -or $env:PREVIOUS_DIGEST) {
     if ($env:PREVIOUS_VERSION -notmatch '^\d+\.\d+\.\d+$' -or
         $env:PREVIOUS_DIGEST -notmatch '^[0-9a-f]{64}$') { throw 'Invalid previous release metadata' }
     $from=$env:PREVIOUS_VERSION
     $digest=$env:PREVIOUS_DIGEST
+} elseif ($target -eq '1.11.2') {
+    $from='1.11.1'
+    $digest='619CAA9A7FD97A1D00A80967FD76FF768D4007B7E6E13E5F79B00962932C8BE2'
 } elseif ($target -eq '1.11.1') {
     $from='1.11.0'
     $digest='6A217B44F780BF6BAAC62C04D0B87648FF1D400C96B85939D7EB47398F1C55A8'
