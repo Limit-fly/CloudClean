@@ -10,7 +10,7 @@
 #include "ui/widgets/SceneRaster.h"
 #include <QtConcurrent/QtConcurrentRun>
 
-WindowScene::WindowScene(QWidget *parent) : QWidget(parent)
+WindowScene::WindowScene(QWidget *parent) : QWidget(parent),m_player(this,true)
 {
     setProperty("themeCanvas",true);
     parent->installEventFilter(this);
@@ -18,14 +18,18 @@ WindowScene::WindowScene(QWidget *parent) : QWidget(parent)
     m_settle.setSingleShot(true);
     m_settle.setInterval(100);
     connect(&m_settle,&QTimer::timeout,this,&WindowScene::rebuild);
-    connect(&m_render,&QFutureWatcher<QImage>::finished,this,[this] {
+    connect(&m_render,&QFutureWatcherBase::finished,this,[this] {
         if (m_pending!=m_request) {
             if (!m_settle.isActive()) rebuild();
             return;
         }
         const auto result=m_render.result();
-        if (!result.isNull()) {
-            m_backdrop=QPixmap::fromImage(result);
+        if (!result.first.isNull()) {
+            m_backdrop=result.first;
+            const auto o=Theme::current();
+            if (Artwork::layered(o.preset) && o.scene.picture.isNull() && !result.second.isEmpty())
+                m_player.reset(o.preset,m_backdrop,result.second);
+            else m_player.reset();
             m_ready=m_pending;
             update();
         }
@@ -69,6 +73,7 @@ bool WindowScene::event(QEvent *e)
         e->type()==QEvent::DevicePixelRatioChange || e->type()==QEvent::Show) {
         ++m_request;
         if (changed) {
+            m_player.reset();
             if (!Theme::dynamic()) m_backdrop={};
             m_time=0;
         }
@@ -99,7 +104,14 @@ void WindowScene::rebuild()
     // 只向工作线程传值，不访问 QWidget、QPixmap 或可变的主题全局状态。
     m_render.setFuture(QtConcurrent::run(WorkPools::themes(),[opts,pixels,logical=size()] {
         const auto image=SceneRaster::source(opts.preset,opts.scene.picture);
-        return SceneRaster::render(image,pixels,logical,opts.dark);
+        const int id=opts.scene.picture.isNull() ? opts.preset : -1;
+        auto rendered=SceneRaster::render(image,pixels,logical,opts.dark,id);
+        // 资源解码失败时显示已有插画，不能沿用上一主题的轨迹。
+        if (rendered.isNull())
+            return qMakePair(SceneRaster::render(SceneRaster::source(4),pixels,logical,opts.dark),QRectF());
+        const auto region=SceneRaster::crop(image.size(),pixels,id);
+        return qMakePair(rendered,QRectF(double(region.x())/image.width(),double(region.y())/image.height(),
+                                         double(region.width())/image.width(),double(region.height())/image.height()));
     }));
 }
 
@@ -108,6 +120,12 @@ void WindowScene::tick()
     sync();
     if (!running() || size().isEmpty()) return;
     m_time+=qMin<qint64>(200,m_elapsed.restart())*Theme::current().scene.rate();
+    if (m_player.enabled()) {
+        if (m_ready==m_request && Theme::current().scene.background<100)
+            m_player.advance(m_time*.001);
+        return;
+    }
+    if (Artwork::layered(Theme::current().preset) && Theme::current().scene.picture.isNull()) return;
     // 特效缓冲区与显示器分辨率无关。对比前后两帧，避免整页重绘表格和文字。
     const QSize pixels=size().scaled(720,480,Qt::KeepAspectRatio);
     if (pixels!=m_next.size()) m_next=QImage(pixels,QImage::Format_ARGB32_Premultiplied);
@@ -158,7 +176,9 @@ void WindowScene::paintEvent(QPaintEvent *)
         p.fillRect(rect(),opts.dark ? QColor("#081224") : QColor("#F7FBFF"));
         p.setOpacity(1.-opts.scene.background/100.);
     }
-    p.drawPixmap(rect(),m_backdrop);
+    const auto &frame=m_player.frame();
+    p.drawImage(rect(),opts.motion && !frame.isNull() ? frame : m_backdrop);
+    if (m_player.enabled()) SceneRaster::shade(p,size(),opts.dark);
     p.setOpacity(1.);
     if (!m_effects.isNull()) {
         p.setRenderHint(QPainter::SmoothPixmapTransform);

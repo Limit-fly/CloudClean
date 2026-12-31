@@ -19,6 +19,10 @@
 #include "ui/UpdatePanel.h"
 #include "app/AppPages.h"
 #include "ui/widgets/WindowScene.h"
+#include "ui/widgets/ArtworkMotion.h"
+#include "ui/widgets/ArtworkLayers.h"
+#include "ui/widgets/VillageMotion.h"
+#include <QScrollArea>
 #include "ui/widgets/SceneRaster.h"
 #include <QStackedWidget>
 #include <QProgressDialog>
@@ -50,6 +54,7 @@ static quint64 cpuTime()
 #include <QTextStream>
 #include <QTimer>
 #include <QSemaphore>
+#include <algorithm>
 #include <memory>
 #include "app/WorkPools.h"
 #include <QTreeWidget>
@@ -86,6 +91,7 @@ static quint64 cpuTime()
 #include "ui/widgets/CheckDelegate.h"
 #include "app/Sidebar.h"
 #include <QPainter>
+#include <QBitArray>
 #include "ui/widgets/ThemeCanvas.h"
 #include <QTreeWidgetItemIterator>
 #include "ui/widgets/MessageDialog.h"
@@ -708,6 +714,439 @@ int main(int argc, char *argv[])
               && !QFileInfo::exists(tmp.filePath(saved.storedName)),QStringLiteral("恢复内置背景，仅移除应用副本"));
         Theme::apply(initial);
     }
+    {
+        // 用坐标纹理验证位移、遮罩、裁切和整周期闭合。
+        QImage pattern(550,309,QImage::Format_RGB32);
+        for (int y=0;y<pattern.height();++y)
+            for (int x=0;x<pattern.width();++x)
+                pattern.setPixel(x,y,qRgb(7*x%256,11*y%256,(x+y)%256));
+        bool loop=true,embedded=true;
+        for (int i=Artwork::Team;i<Artwork::End;++i) {
+            // 资源丢失必须让测试失败，避免仅在开发目录里能看到所有主题。
+            embedded &= Artwork::path(i).startsWith(":/") && !SceneRaster::source(i).isNull()
+                        && !Theme::presetName(i).isEmpty() && !Theme::series(i).isEmpty();
+            const ArtworkMotion::Field field(i,pattern);
+            const auto frame=field.render(.5);
+            loop &= !frame.image.isNull() && !frame.dirty.isEmpty()
+                && frame.image==field.render(24.5).image && frame.image!=field.render(1.5).image;
+        }
+        check(embedded && Theme::presetCount-Theme::traditionalCount==19,
+              QStringLiteral("19 套动态主题中新增的 11 张内置插画可直接解码"));
+        check(loop,QStringLiteral("分层插画的 11 组运动轨迹均随时间变化且 24 秒循环闭合"));
+        const ArtworkMotion::Field portrait(Artwork::Peaks,pattern);
+        const auto a=portrait.render(.5).image,b=portrait.render(1.5).image;
+        const auto changed=[&](QRect r){
+            int count=0;
+            for(int y=r.top();y<=r.bottom();++y)
+                for(int x=r.left();x<=r.right();++x) count+=a.pixel(x,y)!=b.pixel(x,y);
+            return count;
+        };
+        check(changed({422,149,40,16})>420 && changed({95,40,36,18})>400 &&
+              changed({288,58,38,24})<100,QStringLiteral("发梢与云层移动，人脸保留锚区"));
+        check(changed({85,101,44,8})>240 && changed({75,154,55,20})>800 &&
+              changed({45,270,40,15})>450 && changed({296,147,40,32})<110 &&
+              changed({187,251,56,10})<90,QStringLiteral("云海流岚的远中近云层均流动，肩膀和手保持稳定"));
+        // 用纵向灰阶反推发梢和披帛的实际摆幅。对小块求均值，排除偶然飘过的花瓣。
+        QImage bands(550,309,QImage::Format_RGB32);
+        for (int y=0;y<bands.height();++y) {
+            int v=qMin(255,qMax(0,y-50));
+            std::fill_n(reinterpret_cast<QRgb *>(bands.scanLine(y)),bands.width(),qRgb(v,v,v));
+        }
+        const ArtworkMotion::Field wind(Artwork::Peaks,bands);
+        int low[2]={255,255},high[2]={0,0};
+        for (double t:{0.,1.5,3.,4.5,6.,7.5}) {
+            const auto frame=wind.render(t).image;
+            for (int k=0;k<2;++k) {
+                int sum=0;
+                for (int y=170+k*80;y<182+k*80;++y)
+                    for (int x=485;x<505;++x) sum+=qRed(frame.pixel(x,y));
+                low[k]=qMin(low[k],sum/240);
+                high[k]=qMax(high[k],sum/240);
+            }
+        }
+        check(high[0]-low[0]>=9 && high[0]-low[0]<=17 && high[1]-low[1]>=12,
+              QStringLiteral("云海流岚的发尾收小摆幅，披帛保持原有摆幅"));
+        // 在风场内部放入有明显纹理的蓝色山体，两侧留灰色发束。少量前景花瓣可以经过。
+        for (int y=128;y<165;++y)
+            for (int x=476;x<538;++x) {
+                const int gray=(x*17+y*23)%120;
+                bands.setPixel(x,y,qRgb(gray,gray+32,gray+52));
+            }
+        const ArtworkMotion::Field ridge(Artwork::Peaks,bands);
+        bool fixed=true;
+        for (double t:{.5,2.,4.,8.,15.,22.}) {
+            const auto frame=ridge.render(t).image;
+            int moved=0;
+            for (int y=134;y<152;++y)
+                for (int x=482;x<532;++x) moved+=frame.pixel(x,y)!=bands.pixel(x,y);
+            fixed &= moved<90;
+        }
+        check(fixed,QStringLiteral("云海流岚发束之间的山体纹理固定，不跟随风场移动"));
+        // 上方散发与山景的蓝红色差相同，仅亮度不同。使用原图局部裁切，
+        // 同时检查暗发、反光发丝的位移和原位置的残影，避免仅靠色键通过。
+        for (int sign:{-1,1}) {
+            QImage patch(270,240,QImage::Format_RGB32);
+            patch.fill(qRgb(100,132,152));
+            const int delta=sign*75;
+            for (int x=90;x<140;++x)
+                patch.setPixel(x,112,qRgb(100+delta,132+delta,152+delta));
+            const ArtworkMotion::Field wisps(Artwork::Peaks,patch,{1450./1920,280./1080,270./1920,240./1080});
+            int up=0,down=0;
+            for (double t:{0.,1.,2.,3.,4.,5.}) {
+                const auto frame=wisps.render(t).image;
+                for (int x=95;x<135;++x) {
+                    if (qAbs(qRed(frame.pixel(x,112))-100)>4) continue;
+                    for (int y=80;y<145;++y) {
+                        if (sign*(qRed(frame.pixel(x,y))-100)<30) continue;
+                        if (y<108) ++up;
+                        if (y>116) ++down;
+                    }
+                }
+            }
+            check(up>25 && down>25,sign<0 ? QStringLiteral("山脊前的细暗发丝上下摆动，原位无静止副本")
+                                         : QStringLiteral("山脊前的逆光细发上下摆动，原位无静止副本"));
+        }
+        // 月下金叶的保护区也约束落叶，防止只固定了底图，前景仍遮住五官或手。
+        const ArtworkMotion::Field moon(Artwork::Moon,pattern);
+        const QRect anchors[]={{220,67,64,92},{275,99,71,87},{140,152,72,32},
+                               {164,192,67,32},{177,229,93,73},{282,193,52,31}};
+        const auto moonStart=moon.render(0).image;
+        bool anchoredMoon=true;
+        int hairFrames=0,sleeveFrames=0,starFrames=0;
+        for (int step=0;step<48;++step) {
+            const auto frame=moon.render(step*.5).image;
+            for (const QRect &r:anchors)
+                anchoredMoon &= frame.copy(r)==pattern.copy(r);
+            const auto moved=[&](QRect r){return frame.copy(r)!=moonStart.copy(r);};
+            hairFrames+=moved({240,187,11,14}) && moved({394,221,16,24});
+            sleeveFrames+=moved({94,242,33,35}) && moved({309,269,14,24});
+            starFrames+=moved({94,63,3,3});
+        }
+        check(anchoredMoon,QStringLiteral("月下金叶两人脸部、肩甲、手和躯干整周期保持原图"));
+        check(hairFrames>36 && sleeveFrames>36 && starFrames>30,
+              QStringLiteral("月下金叶两人发束和衣袖随风摆动，星光明暗变化"));
+        const ArtworkMotion::Field frost(Artwork::Frost,pattern);
+        const auto frostStart=frost.render(0).image;
+        const QRect fixedFrost[]={{305,32,103,99},{310,137,64,46},{290,188,87,82},
+                                  {269,170,35,13},{391,162,24,36}};
+        const QRect windFrost[]={{147,174,53,28},{445,205,21,21},{408,267,19,16},
+                                 {242,226,27,27},{472,291,17,14},{20,278,43,21},{529,223,17,42}};
+        bool frostStill=true;
+        int breezeFrames=0;
+        for (int step=0;step<48;++step) {
+            const auto frame=frost.render(step*.5).image;
+            for (const QRect &r:fixedFrost)
+                frostStill &= frame.copy(r)==pattern.copy(r);
+            bool moving=true;
+            for (const QRect &r:windFrost)
+                moving &= frame.copy(r)!=frostStart.copy(r);
+            breezeFrames+=moving;
+        }
+        check(frostStill,QStringLiteral("霜华回澜脸部、脖颈、两肩和胸前保持原图"));
+        check(breezeFrames>36,QStringLiteral("霜华回澜发束、两束流苏、两袖和左右水带随风变化"));
+        // 用带竖纹的墙面和一枚亮点验证原画光斑确实移走，原位没有重复亮点。
+        QImage wall(pattern.size(),QImage::Format_RGB32);
+        for (int x=0;x<wall.width();++x)
+            for (int y=0;y<wall.height();++y)
+                wall.setPixel(x,y,qRgb(20+x%11,32+x%11,58+x%11));
+        const auto cleanWall=wall.copy();
+        for (int x=119;x<=123;++x)
+            for (int y=89;y<=93;++y) wall.setPixel(x,y,qRgb(190,206,236));
+        const ArtworkMotion::Field lights(Artwork::Frost,wall);
+        const auto floated=lights.render(6).image;
+        int brightPixels=0;
+        for (int y=80;y<=104;++y)
+            for (int x=98;x<114;++x) brightPixels+=qBlue(floated.pixel(x,y))>145;
+        check(brightPixels>8 && qBlue(floated.pixel(121,91))<=qBlue(cleanWall.pixel(121,91))+3,
+              QStringLiteral("霜华回澜原有光斑向左漂移，原位置恢复立柱底色"));
+        // 头部保护区包含相邻衣袖的插值边缘，火叶和余烬也不能侵入。
+        const ArtworkMotion::Field village(Artwork::Village,pattern);
+        const QRect heads[]={{51,144,83,76},{426,185,66,67},{419,271,51,37}};
+        bool fixedHeads=true;
+        for (int step=0;step<48;++step) {
+            const auto image=village.render(step*.5).image;
+            for (const auto &r:heads) fixedHeads &= image.copy(r)==pattern.copy(r);
+        }
+        check(fixedHeads,QStringLiteral("木叶晴风左下粉发、右下黑发和白犬头部整周期保持原图"));
+        bool ash=false,partial=false,late=false;
+        for (int i=0;i<12;++i) {
+            const auto first=VillageMotion::burn(i,.35),last=VillageMotion::burn(i,.94);
+            ash |= first.heat>0 && last.consumed==1 && last.heat==0 && last.sparks==0;
+            partial |= first.heat>0 && last.consumed<1 && last.heat>0;
+            late |= first.heat==0 && last.heat>0 && last.consumed<.25;
+        }
+        check(ash && partial && late,QStringLiteral("木叶晴风红叶分别在途中燃尽、带火飞出和后程点燃"));
+        QImage blackSky(pattern.size(),QImage::Format_RGB32);
+        blackSky.fill(Qt::black);
+        const ArtworkMotion::Field redLeaves(Artwork::Village,blackSky);
+        const auto lit=redLeaves.render(6).image;
+        int redCount=0,fireCount=0,greenCount=0;
+        for (int y=0;y<lit.height();++y) {
+            const auto *row=reinterpret_cast<const QRgb *>(lit.constScanLine(y));
+            for (int x=0;x<lit.width();++x) {
+                const auto rgb=row[x];
+                redCount+=qRed(rgb)>135 && qGreen(rgb)<65;
+                fireCount+=qRed(rgb)>165 && qGreen(rgb)>95;
+                greenCount+=qGreen(rgb)>qRed(rgb)+20;
+            }
+        }
+        check(redCount>90 && fireCount>30 && !greenCount,
+              QStringLiteral("木叶晴风同时显示火红叶片和明亮火焰，无旧版绿叶"));
+        const ArtworkMotion::Field team(Artwork::Team,pattern);
+        const QRect protectedTeam[]={{66,131,46,46},{232,91,70,69},{418,117,38,39},
+                                     {51,195,68,103},{213,172,101,53},{237,235,27,67},
+                                     {401,171,76,124}};
+        const QRect teamWind[]={{37,136,19,28},{239,55,51,21},{478,114,19,23},
+                                {15,218,14,20},{151,195,25,36},{333,199,34,42},{506,234,23,27}};
+        bool teamStill=true;
+        int windFrames=0;
+        const auto teamStart=team.render(0).image;
+        for (int step=0;step<48;++step) {
+            const auto frame=team.render(step*.5).image;
+            for (const auto &r:protectedTeam) teamStill &= frame.copy(r)==pattern.copy(r);
+            bool moving=true;
+            for (const auto &r:teamWind) moving &= frame.copy(r)!=teamStart.copy(r);
+            windFrames+=moving;
+        }
+        check(teamStill,QStringLiteral("焰光集结三张脸、躯干及结印的双手保持原图"));
+        check(windFrames>36,QStringLiteral("焰光集结三人发梢和四处衣袖随风起伏"));
+        // 黑底隔离火焰与火星。比较相邻帧亮点的上下邻域，避免只有亮灭、没有升腾。
+        const ArtworkMotion::Field flames(Artwork::Team,blackSky);
+        int rising=0,falling=0,fireFrames=0;
+        auto prevFire=flames.render(0).image;
+        for (int i=1;i<=48;++i) {
+            const auto next=flames.render(i/12.).image;
+            int hot=0,changedHeat=0;
+            for (int y=7;y<81;++y) {
+                for (int x=145;x<201;++x) {
+                    const auto pixel=next.pixel(x,y);
+                    hot+=qRed(pixel)>170 && qGreen(pixel)>95;
+                    changedHeat+=qAbs(qGreen(pixel)-qGreen(prevFire.pixel(x,y)))>24;
+                }
+                if (y>56) continue;
+                for (int x=226;x<306;++x) {
+                    if (qRed(prevFire.pixel(x,y))<65) continue;
+                    for (int dx=-1;dx<=1;++dx) {
+                        rising+=qRed(next.pixel(x+dx,y-2));
+                        falling+=qRed(next.pixel(x+dx,y+2));
+                    }
+                }
+            }
+            fireFrames+=hot>25 && changedHeat>45;
+            prevFire=next;
+        }
+        check(fireFrames>36 && rising>2*falling,
+              QStringLiteral("焰光集结火舌持续变亮变暗，火星总体向上飘动"));
+        // 暮色微尘的两眉不等高，分别检查刘海下缘、鸟、首饰以及胸前背带。
+        const ArtworkMotion::Field ember(Artwork::Ember,pattern);
+        const QRect portraitStill[]={{226,82,76,63},{225,76,19,5},{266,70,28,9},
+                                    {188,76,22,66},{224,117,98,70},{189,192,133,109},
+                                    {322,165,36,33},{15,9,39,45},{225,1,72,17}};
+        const QRect portraitWind[]={{241,51,21,17},{196,44,12,18},{324,44,22,50},
+                                   {347,228,30,30},{366,300,25,8}};
+        const auto calm=ember.render(0).image;
+        bool fixedPortrait=true;
+        int movingPortrait=0;
+        for (int step=0;step<48;++step) {
+            const auto frame=ember.render(step*.5).image;
+            for (const auto &r:portraitStill) fixedPortrait &= frame.copy(r)==pattern.copy(r);
+            bool moved=true;
+            for (const auto &r:portraitWind) moved &= frame.copy(r)!=calm.copy(r);
+            movingPortrait+=moved;
+        }
+        check(fixedPortrait,QStringLiteral("暮色微尘眉眼、脸、躯干、小鸟和左上标识整周期保持原图"));
+        check(movingPortrait>36,QStringLiteral("暮色微尘刘海、两侧发梢和袖带上下的布料迎风摆动"));
+        // 斜向的刘海下缘不能带动右眉，肩巾的位移需止于手指及上衣领口。
+        const ArtworkMotion::Field dawn(Artwork::Dawn,pattern);
+        const QRect dawnStill[]={{282,84,57,10},{311,78,24,6},{318,73,12,4},
+                                 {297,97,41,30},{344,66,8,12},{347,108,19,27},
+                                 {372,151,26,45},{226,173,45,52},{248,148,24,27},
+                                 {324,195,44,46},{283,219,66,85},{95,258,72,48}};
+        const QRect dawnWind[]={{281,56,24,18},{265,71,9,20},{358,71,7,21},{289,177,16,16}};
+        const auto dawnStart=dawn.render(0).image;
+        bool fixedDawn=true;
+        int dawnFrames=0;
+        for (int step=0;step<48;++step) {
+            const auto frame=dawn.render(step*.5).image;
+            for (const auto &r:dawnStill) fixedDawn &= frame.copy(r)==pattern.copy(r);
+            bool moved=true;
+            for (const auto &r:dawnWind) moved &= frame.copy(r)!=dawnStart.copy(r);
+            dawnFrames+=moved;
+        }
+        check(fixedDawn,QStringLiteral("晨光浮影脸部、耳朵、手臂、躯干、腰带和水壶保持原图"));
+        check(dawnFrames>36,QStringLiteral("晨光浮影刘海、耳边碎发和肩巾末端随风摆动"));
+        // 黑底上比较两侧亮点的分布和总亮度，排除只在原地闪烁的情况。
+        const auto dustDrifts=[&](int id,const QRect &side) {
+            const ArtworkMotion::Field dust(id,blackSky);
+            QBitArray trail(side.width()*side.height());
+            int dim=side.width()*side.height()*255,bright=0,largest=0;
+            for (double t:{0.,3.,6.,9.,12.,15.,18.,21.}) {
+                const auto pixels=dust.render(t).image.copy(side);
+                int total=0,points=0;
+                for (int y=0;y<pixels.height();++y) {
+                    const auto *row=reinterpret_cast<const QRgb *>(pixels.constScanLine(y));
+                    for (int x=0;x<pixels.width();++x) {
+                        total+=qRed(row[x]);
+                        if (qRed(row[x])>80) { trail.setBit(y*pixels.width()+x); ++points; }
+                    }
+                }
+                dim=qMin(dim,total); bright=qMax(bright,total); largest=qMax(largest,points);
+            }
+            return largest>10 && trail.count(true)>2*largest && bright>1.1*dim;
+        };
+        check(dustDrifts(Artwork::Ember,{0,0,180,309}) && dustDrifts(Artwork::Ember,{410,0,140,309}),
+              QStringLiteral("暮色微尘左右背景的暖色光点缓慢漂移，明暗交替"));
+        check(dustDrifts(Artwork::Dawn,{0,0,170,309}) && dustDrifts(Artwork::Dawn,{450,0,100,309}),
+              QStringLiteral("晨光浮影左右背景的金色光点缓慢漂移，明暗交替"));
+        // 绯衣星河使用 4:3 的原图坐标，同时验证主窗口宽屏裁切。坐标纹理避开夜空色键。
+        QImage bondPattern(800,600,QImage::Format_RGB32);
+        for (int y=0;y<600;++y)
+            for (int x=0;x<800;++x)
+                bondPattern.setPixel(x,y,qRgb(165+7*x%87,11*y%256,(x+y)%95));
+        const QRect fixedBond[]={{96,205,154,109},{147,319,100,75},{363,112,42,37},
+            {364,164,42,42},{355,254,98,50},{370,344,46,109},{605,238,95,95},
+            {607,348,36,50},{220,407,51,29},{521,251,20,116}};
+        const QRect movingBond[]={{23,148,45,95},{745,116,44,107},{340,164,10,38},
+                                  {425,169,10,40},{302,316,34,105},{454,330,24,80}};
+        bool anchoredBond=true,windBond=true;
+        for (const QRect &crop:{bondPattern.rect(),QRect(0,12,800,450)}) {
+            const auto base=bondPattern.copy(crop);
+            const ArtworkMotion::Field bond(Artwork::Bond,base,{0,crop.y()/600.,1,crop.height()/600.});
+            const auto start=bond.render(0).image;
+            int moving=0;
+            for (int step=0;step<24;++step) {
+                const auto frame=bond.render(step).image;
+                for (auto r:fixedBond) {
+                    r.translate(-crop.topLeft());
+                    anchoredBond &= frame.copy(r)==base.copy(r);
+                }
+                bool all=true;
+                for (auto r:movingBond) {
+                    r.translate(-crop.topLeft());
+                    all &= frame.copy(r)!=start.copy(r);
+                }
+                moving+=all;
+            }
+            windBond &= moving>18;
+        }
+        check(anchoredBond,QStringLiteral("绯衣星河原构图和宽屏中三张脸、躯干、双手和腰结保持静止"));
+        check(windBond,QStringLiteral("绯衣星河两侧黑发、中央银发和双袖在两种画幅下均随风摆动"));
+        // 在夜空中放入原画光斑，检查光心移动、原位消退和明暗变化。
+        QImage night(800,600,QImage::Format_RGB32);
+        night.fill(qRgb(28,48,88));
+        {
+            QPainter p(&night);
+            p.setPen(Qt::NoPen);
+            p.setBrush(Qt::white);
+            p.drawEllipse(QPoint(51,415),11,11);
+        }
+        const ArtworkMotion::Field starsBond(Artwork::Bond,night);
+        const auto lowStar=starsBond.render(0).image,highStar=starsBond.render(12).image;
+        const auto peak=starsBond.render(2).image,dimStar=starsBond.render(6).image;
+        check(qRed(lowStar.pixel(51,437))>130 && qRed(lowStar.pixel(51,415))<80 &&
+              qRed(highStar.pixel(51,393))>130 && qRed(highStar.pixel(51,437))<80 &&
+              qRed(peak.pixel(58,434))>qRed(dimStar.pixel(66,415))+60,
+              QStringLiteral("绯衣星河原有光斑漂移并交替明灭，原位置没有静止副本"));
+        // 乘风启航的动作按完整原画定位。整片橙发都要静止，仅测眼睛会漏掉头部缩放。
+        QImage voyagePattern(960,600,QImage::Format_RGB32);
+        for (int y=0;y<voyagePattern.height();++y)
+            for (int x=0;x<voyagePattern.width();++x)
+                voyagePattern.setPixel(x,y,qRgb(x*11%255,y*17%255,(x+y)*7%255));
+        const QRect fixedVoyage[]={{473,16,99,97},{577,44,66,83},{230,20,72,75},
+            // 右上侧脸与长鼻分开比对，鼻梁上方露出的云属于背景。
+            {405,111,69,75},{744,45,49,72},{790,61,27,12},{644,307,49,48},{242,114,85,55},
+            {519,113,31,39},{581,207,27,36},{359,192,53,39},{519,211,36,48},
+            {664,437,76,64},{759,152,66,110},{523,428,9,11},
+            // 覆盖整段手臂和宽袖，并检查云层旁的刀柄、海鸥及两侧画框。
+            {175,112,192,116},{448,184,109,98},{487,157,164,46},{609,179,77,72},
+            {483,369,367,174},{755,161,100,43},{104,93,35,17},{807,82,34,28},
+            {39,58,6,141},{931,76,5,91}};
+        const QRect movingVoyage[]={{680,124,43,17},{707,178,26,28}};
+        bool anchoredVoyage=true,windVoyage=true;
+        for (const auto &crop:{voyagePattern.rect(),QRect(0,5,960,540)}) {
+            const auto base=voyagePattern.copy(crop);
+            const ArtworkMotion::Field voyage(Artwork::Voyage,base,{0,crop.y()/600.,1,crop.height()/600.});
+            const auto first=voyage.render(0).image;
+            int changed=0;
+            for (int step=0;step<24;++step) {
+                const auto frame=voyage.render(step).image;
+                for (const auto &r:fixedVoyage)
+                    anchoredVoyage &= frame.copy(r.translated(-crop.topLeft()))==voyagePattern.copy(r);
+                bool moving=true;
+                for (const auto &r:movingVoyage) {
+                    const auto rect=r.translated(-crop.topLeft());
+                    moving &= frame.copy(rect)!=first.copy(rect);
+                }
+                changed+=moving;
+            }
+            windVoyage &= changed>=20 && first==voyage.render(24).image;
+        }
+        check(anchoredVoyage,QStringLiteral("乘风启航头部、衣袖、手臂及云层边缘的前景取样区静止"));
+        check(windVoyage,QStringLiteral("乘风启航两种画幅的蓝发随风摆动并无缝循环"));
+        // 在左右两片云中标记竖线。跨越循环点后亮线应继续右移，不能只是原地明灭。
+        voyagePattern.fill(Qt::black);
+        for (int y=80;y<=108;++y)
+            for (int x:{74,889}) voyagePattern.setPixel(x,y,qRgb(255,0,0));
+        const ArtworkMotion::Field clouds(Artwork::Voyage,voyagePattern);
+        const auto before=clouds.render(22).image,after=clouds.render(2).image;
+        auto cloudPeak=[](const QImage &frame,int center) {
+            int best=0,pos=-1;
+            for (int x=center-8;x<=center+8;++x) {
+                const auto pixel=frame.pixel(x,94);
+                const int signal=qRed(pixel)-qBlue(pixel);
+                if (signal>best) { best=signal; pos=x; }
+            }
+            return pos;
+        };
+        bool drifting=true;
+        for (int x:{74,889}) {
+            const int start=cloudPeak(before,x);
+            drifting &= start>=0 && cloudPeak(after,x)>=start+1;
+        }
+        check(drifting,QStringLiteral("乘风启航左右云层跨循环接缝持续向右流动"));
+        // 发梢下方的留白只有一颗光点。在纯色背景上独立检测光心行程和峰值变化。
+        voyagePattern.fill(Qt::black);
+        const ArtworkMotion::Field glints(Artwork::Voyage,voyagePattern);
+        int brightest=0,dimmest=255,leftmost=960,rightmost=0;
+        for (int step=0;step<24;++step) {
+            const auto frame=glints.render(step).image;
+            int peak=0,center=0;
+            for (int y=216;y<258;++y)
+                for (int x=683;x<720;++x) {
+                    const int value=qBlue(frame.pixel(x,y));
+                    if (value>peak) { peak=value; center=x; }
+                }
+            brightest=qMax(brightest,peak);
+            dimmest=qMin(dimmest,peak);
+            if (peak>32) { leftmost=qMin(leftmost,center); rightmost=qMax(rightmost,center); }
+        }
+        check(brightest-dimmest>120 && rightmost-leftmost>7,
+              QStringLiteral("乘风启航背景光点在留白内缓慢漂移并明灭"));
+        const ArtworkMotion::Field sea(Artwork::Surf,pattern);
+        check(SceneRaster::crop({800,600},{1920,1080},Artwork::Bond)==QRect(0,12,800,450),
+              QStringLiteral("四比三原图宽屏裁切保留头顶"));
+        // 整周期检查星光以外的所有像素，避免再次带动人物、云层或浪面。
+        const auto stars=ArtworkMotion::layers(Artwork::Surf).stars;
+        QRegion fixedArea(pattern.rect());
+        for (const auto &point:stars)
+            fixedArea-=QRect(point.toPoint()-QPoint(6,6),QSize(13,13));
+        const auto firstSky=sea.render(0);
+        bool still=true,anchored=true;
+        for (int step=0;step<48;++step) {
+            const auto frame=sea.render(step*.5);
+            anchored &= frame.dirty==firstSky.dirty;
+            for (const auto &rect:fixedArea) {
+                for (int y=rect.top();y<=rect.bottom();++y) {
+                    const auto *row=reinterpret_cast<const QRgb *>(frame.image.constScanLine(y));
+                    const auto *src=reinterpret_cast<const QRgb *>(pattern.constScanLine(y));
+                    still &= std::equal(row+rect.left(),row+rect.right()+1,src+rect.left());
+                }
+            }
+        }
+        check(still,QStringLiteral("逐浪晴空星光以外的画面整周期保持原图"));
+        check(anchored && !stars.isEmpty() && firstSky.image!=sea.render(1).image,
+              QStringLiteral("逐浪晴空仅星光明暗变化，光晕位置和范围不变"));
+    }
     for(int i=4;i<Theme::presetCount;++i){
         const auto id=QString::number(i);
         AppearanceDialog dialog(configFile,&window);
@@ -732,11 +1171,19 @@ int main(int argc, char *argv[])
         check(active && Theme::current().preset==i && preview->previewReady() &&
               preview->isVisible() && moving,
               QStringLiteral("动态主题资源可用，画面随时间变化 %1").arg(i));
+        if (i==Artwork::Surf) {
+            auto *gallery=dialog.findChild<QScrollArea *>("themeGallery");
+            auto *chosen=dialog.findChild<QPushButton *>("preset"+id);
+            check(gallery && gallery->viewport()->rect().contains(chosen->mapTo(gallery->viewport(),chosen->rect().center())),
+                  QStringLiteral("主题画廊自动滚动到最后一组插画"));
+        }
         if (capture) {
             constexpr quint64 gb=1ULL<<30;
             window.findChild<Sidebar *>()->setDiskUsage({500*gb,180*gb,320*gb,64.0});
             window.grab().save("build/gallery15/window-"+id+".jpg","JPEG",90);
-            if(i==4 || i==7) dialog.grab().save("build/gallery15/picker-"+id+".png");
+            if(i==4 || i==7 || i==13 || i==22) dialog.grab().save("build/gallery15/picker-"+id+".png");
+        }
+        if (capture && !Artwork::layered(i)) {
             // 只导出实际 Qt 动效的透明图层，预览页复用原始插画。
             QImage sheet(480*12,192*6,QImage::Format_ARGB32_Premultiplied);
             sheet.fill(Qt::transparent);
@@ -774,6 +1221,23 @@ int main(int argc, char *argv[])
     {
         const auto original=Theme::current();
         auto opts=original;
+        // 在真实前台窗口验证动态帧能够从工作线程交回界面，且关闭后没有迟到的帧。
+        {
+            opts.preset=Artwork::Surf;
+            Theme::apply(opts);
+            window.activateWindow();
+            auto *layer=window.findChild<WindowScene *>();
+            bool ready=waitFor([&]{return layer->running() && !layer->backdropSize().isEmpty();},4000);
+            const auto first=layer->grab().toImage();
+            check(ready && waitFor([&]{return first!=layer->grab().toImage();},2000),
+                  QStringLiteral("内置分层画面在主窗口异步合成并持续播放"));
+            opts.motion=false;
+            Theme::apply(opts);
+            const auto still=layer->grab().toImage();
+            QTest::qWait(200);
+            check(!layer->running() && still==layer->grab().toImage(),QStringLiteral("关闭分层插画动效后异步帧不会覆盖静态图"));
+            opts.motion=true;
+        }
         opts.preset=6;
         Theme::apply(opts);
         window.activateWindow();
@@ -1407,6 +1871,16 @@ int main(int argc, char *argv[])
                   && dialog.findChild<QSlider *>("sceneSpeed")->accessibleName()=="Animation speed"
                   && dialog.findChild<QComboBox *>("sceneQuality")->itemText(0)=="Auto (up to 4K)"
                   && Theme::presetName(7)=="Moonlit Dash",QStringLiteral("动态和传统主题标签英文切换"));
+            bool translated=true;
+            for (int id=Artwork::Team;id<Artwork::End;++id) {
+                const auto *tile=dialog.findChild<QPushButton *>("preset"+QString::number(id));
+                const auto name=Theme::presetName(id),series=Theme::series(id);
+                translated &= tile && !name.isEmpty() && !series.isEmpty() && tile->text()==name
+                              && tile->accessibleName()==series+" "+name
+                              && name==QString::fromLatin1(name.toLatin1())
+                              && series==QString::fromLatin1(series.toLatin1());
+            }
+            check(translated,QStringLiteral("11 套新增动态主题的按钮及辅助功能名称均切换为英文"));
         }
         testTextMenus(&window,true,capture);
         auto *englishTable=window.findChild<QTreeWidget *>("uninstallTable");
@@ -1438,7 +1912,8 @@ int main(int argc, char *argv[])
             window.grab().save("build/clean-en.png");
         if (auto *language = findButtonByPrefix(&window, "中文")) language->click();
         check(waitFor([&] { return window.windowTitle() == "云净清理"; }, 4000)
-              && findButtonByPrefix(&window, "  软件卸载"), QStringLiteral("切回中文后界面恢复"));
+            && findButtonByPrefix(&window, "  软件卸载") && Theme::presetName(Artwork::Voyage)=="乘风启航"
+            && Theme::series(Artwork::Voyage)=="海贼王", QStringLiteral("切回中文后界面和插画名称恢复"));
     }
     closer.stop();
     window.close();

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
+#include "ui/widgets/ArtworkMotion.h"
 #include <QWidget>
 #include <QElapsedTimer>
 #include <QTimer>
@@ -25,6 +26,7 @@ private:
     QPixmap m_preview;
     bool m_ready=false;
     Role m_role;
+    ArtworkMotion::Player m_player;
     QTimer m_timer;
     QElapsedTimer m_clock, m_jump;
     double m_seconds=0;

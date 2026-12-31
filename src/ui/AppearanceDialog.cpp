@@ -17,6 +17,7 @@
 #include <QPainterPath>
 #include <QPushButton>
 #include <QSlider>
+#include <QScrollArea>
 #include <QTabWidget>
 #include <QVBoxLayout>
 #include "app/WorkPools.h"
@@ -69,7 +70,10 @@ public:
         g.setColorAt(1,Theme::swatch(id,false));
         p.fillRect(box,g);
         if(!scene.isNull()) {
-            p.drawPixmap(box,scene,scene.rect());
+            const auto crop=box.size().scaled(scene.size(),Qt::KeepAspectRatio);
+            const QRectF src((scene.width()-crop.width())*.5,
+                             (scene.height()-crop.height())*Artwork::verticalFocus(id),crop.width(),crop.height());
+            p.drawPixmap(box,scene,src);
             QLinearGradient dim(0,0,0,height());
             dim.setColorAt(0,QColor(12,21,49,3));
             dim.setColorAt(1,QColor(10,14,35,229));
@@ -147,16 +151,40 @@ AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QD
     studio->addWidget(preview,5);
     studio->addWidget(controls,4);
     animation->addLayout(studio);
-    auto *grid=new QGridLayout;
-    animation->addLayout(grid);
+    // 只滚动画廊，预览和滑块始终可见，最小窗口也可以访问所有主题。
+    auto *scroll=new QScrollArea(live);
+    scroll->setObjectName("themeGallery");
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setMinimumHeight(154);
+    scroll->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Ignored);
+    auto *choices=new QWidget;
+    auto *grid=new QGridLayout(choices);
+    grid->setContentsMargins(0,0,0,0);
+    grid->setVerticalSpacing(6);
+    grid->setAlignment(Qt::AlignTop);
+    scroll->setWidget(choices);
+    animation->addWidget(scroll,1);
+    int slot=0;
     auto *group = new QButtonGroup(this);
     for (int i=0;i<Theme::presetCount;++i) {
         auto *tile=new PresetButton(i);
         group->addButton(tile,i);
         tile->setChecked(initial.preset==i);
         if(i<Theme::traditionalCount) tiles->addWidget(tile,1);
-        else grid->addWidget(tile,(i-4)/4,i%4);
+        else {
+            grid->addWidget(tile,slot/4,slot%4);
+            ++slot;
+        }
     }
+    auto reveal=[scroll,group] {
+        QTimer::singleShot(0,scroll,[scroll,group] {
+            if (scroll->isVisible() && group->checkedId()>=Theme::traditionalCount)
+                scroll->ensureWidgetVisible(group->checkedButton(),0,3);
+        });
+    };
+    reveal();
     standard->addLayout(tiles);
     auto *helper=new QLabel(QCoreApplication::translate("CloudClean","浅色和深色分别记住上次选择。首次使用浅色为云净伙伴，深色为星夜紫。"));
     helper->setWordWrap(true);
@@ -223,7 +251,8 @@ AppearanceDialog::AppearanceDialog(const QString &settings,QWidget *parent) : QD
     }
     auto syncUi=[=] {
         const auto o=Theme::current();
-        group->button(o.preset)->setChecked(true);
+        if (auto *button=group->button(o.preset)) button->setChecked(true);
+        reveal();
         QSignalBlocker block(tabs);
         tabs->setCurrentIndex(Theme::dynamic()?1:0);
         sync();

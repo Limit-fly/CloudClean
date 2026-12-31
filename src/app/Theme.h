@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/SceneStyle.h"
+#include "app/Artwork.h"
 #include <QColor>
 #include <QIcon>
 #include <QString>
@@ -23,7 +24,7 @@ struct Options {
     SceneStyle scene;
 };
 inline constexpr int traditionalCount = 4;
-inline constexpr int presetCount = 12;
+inline constexpr int presetCount = Artwork::End;
 Options current();
 Options profile(const QString &file, bool dark, bool decodeImage=true);
 QColor background();

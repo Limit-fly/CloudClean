@@ -3,6 +3,7 @@
 /build/
 *_resource.rc
 /dist/
+/backImage/
 /demo_sandbox/
 /docs/registry_scan_real.txt
 /docs/test_report*.md

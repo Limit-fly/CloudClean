@@ -1,6 +1,10 @@
 # CloudClean distribution notices
 
-CloudClean project source and the application artwork are distributed under [GPL-3.0-only](LICENSE). Source for releases is published at https://github.com/Limit-fly/CloudClean/tags. Match the program version to the corresponding tag.
+CloudClean source code, including the animation engine, and original application artwork are distributed under [GPL-3.0-only](LICENSE). Source for releases is published at https://github.com/Limit-fly/CloudClean/tags. Match the program version to the corresponding tag.
+
+The 11 illustrated backgrounds in `assets/scenes/12.png` and `assets/scenes/13.jpg` through `assets/scenes/22.jpg` were supplied by the project maintainer for the v1.11.0 themes. Third-party illustrations, characters and series names remain the property of their respective rights holders. The source code license does not grant rights to reuse those illustrations.
+
+v1.11.0 新增的 11 张插画由项目维护者提供，涉及《火影忍者》《凡人修仙传》《灵笼》《犬夜叉》《海贼王》。相关插画、角色及名称的权利归各自权利人。代码的 GPL 许可不授予第三方插画的再使用权。
 
 The portable Windows archive dynamically loads the following unmodified libraries. Their own licenses remain applicable. They may be replaced with compatible builds. The package includes license texts under `licenses/`.
 

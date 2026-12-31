@@ -22,7 +22,7 @@ public:
     // 仅网络瞬态错误重试；返回 0 表示必须立即失败。
     static int retryDelay(int attempt, int status, QNetworkReply::NetworkError error,
                           int retryAfter=0, bool limited=false);
-    static QString version() { return QStringLiteral("1.10.1"); }
+    static QString version() { return QStringLiteral("1.11.0"); }
     enum State { Invalid, Current, Available };
     static State parse(const QByteArray &json, const QString &current, ReleaseAsset &asset);
     void check(const QString &current = version());

@@ -31,7 +31,19 @@ constexpr Style presets[] = {
     {"#087780","#0A1C32","#105364","#F2F8F9","#DCECF1",6},
     {"#A2551E","#40232B","#985426","#FBF6EF","#F6E8D6",5},
     {"#237460","#183D45","#397664","#F5FAF6","#E2F0EB",13},
-    {"#704CAA","#231B4B","#52458E","#FAF7FD","#F0E9FC",16}
+    {"#704CAA","#231B4B","#52458E","#FAF7FD","#F0E9FC",16},
+    // 分层插画沿用原有编号之后的独立配色。
+    {"#B14239","#602136","#BA5329","#FCF6F3","#EBF1F8",13},
+    {"#24677D","#163546","#557F88","#F6FAFC","#EBF1F8",13},
+    {"#316597","#152E50","#406690","#F5F9FE","#EBF1F8",13},
+    {"#97572D","#24233F","#825131","#FAF6F0","#EBF1F8",13},
+    {"#0971AB","#164A7F","#16859B","#F0FAFF","#EBF1F8",13},
+    {"#3559A1","#1D3555","#36638E","#F5F8FD","#EBF1F8",13},
+    {"#9D414A","#472D36","#915040","#FBF5F0","#EBF1F8",13},
+    {"#965B19","#513823","#946121","#FFF9EB","#EBF1F8",13},
+    {"#A62E54","#291C42","#7A2C5F","#F9F6FE","#EBF1F8",13},
+    {"#077B8D","#1E457B","#007E8C","#F1FCFC","#EBF1F8",13},
+    {"#1C5CCC","#112A70","#1678C6","#F2F9FF","#EBF1F8",13}
 };
 static_assert(sizeof(presets)/sizeof(Style)==Theme::presetCount);
 // 映射颜色时只访问本线程的选项。applied、版本号和所有控件只在 GUI 线程访问。
@@ -117,11 +129,30 @@ QString Theme::presetName(int i)
         QCoreApplication::translate("CloudClean","晴海扬帆"), QCoreApplication::translate("CloudClean","落日灯塔"),
         QCoreApplication::translate("CloudClean","樱风忍里"), QCoreApplication::translate("CloudClean","月下疾影"),
         QCoreApplication::translate("CloudClean","悬城信标"), QCoreApplication::translate("CloudClean","赤沙车队"),
-        QCoreApplication::translate("CloudClean","青岚洞府"), QCoreApplication::translate("CloudClean","月照莲池")};
+        QCoreApplication::translate("CloudClean","青岚洞府"), QCoreApplication::translate("CloudClean","月照莲池"),
+        QCoreApplication::translate("CloudClean","焰光集结"),
+        QCoreApplication::translate("CloudClean","云海流岚"),
+        QCoreApplication::translate("CloudClean","霜华回澜"),
+        QCoreApplication::translate("CloudClean","月下金叶"),
+        QCoreApplication::translate("CloudClean","晴空金羽"),
+        QCoreApplication::translate("CloudClean","木叶晴风"),
+        QCoreApplication::translate("CloudClean","暮色微尘"),
+        QCoreApplication::translate("CloudClean","晨光浮影"),
+        QCoreApplication::translate("CloudClean","绯衣星河"),
+        QCoreApplication::translate("CloudClean","乘风启航"),
+        QCoreApplication::translate("CloudClean","逐浪晴空")};
     return names.value(i);
 }
 QString Theme::series(int i)
 {
+    if (Artwork::layered(i)) {
+        if (i==Artwork::Team || i==Artwork::Sun || i==Artwork::Village)
+            return QCoreApplication::translate("CloudClean","火影忍者");
+        if (i<=Artwork::Moon) return QCoreApplication::translate("CloudClean","凡人修仙传");
+        if (i<=Artwork::Dawn) return QCoreApplication::translate("CloudClean","灵笼");
+        if (i==Artwork::Bond) return QCoreApplication::translate("CloudClean","犬夜叉");
+        return QCoreApplication::translate("CloudClean","海贼王");
+    }
     const QStringList names{QCoreApplication::translate("CloudClean","海上冒险"),
         QCoreApplication::translate("CloudClean","忍者物语"), QCoreApplication::translate("CloudClean","废土科幻"),
         QCoreApplication::translate("CloudClean","山海修仙")};
@@ -298,6 +329,12 @@ void Theme::preview(QWidget *picker,const Options &options)
                 job->deleteLater();
                 if (picker->property("previewSerial").toULongLong()!=serial || !picker->isVisible()) return;
                 const auto sheet=job->result();
+                // 深浅互换时，自绘列表和标题衬底也必须与控件同步。仅在跨模式
+                // 且异步样式已就绪时应用整套配色；普通点选仍只刷新画布。
+                if (active.dark!=applied.dark) {
+                    Theme::apply(active,sheet);
+                    return;
+                }
                 if (picker->styleSheet()!=sheet) picker->setStyleSheet(sheet);
                 for (auto *w:picker->findChildren<QWidget *>()) refreshStyle(w);
             });

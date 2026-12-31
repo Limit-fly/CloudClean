@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
+#include "ui/widgets/ArtworkMotion.h"
 #include <QElapsedTimer>
 #include <QFutureWatcher>
 #include <QPixmap>
@@ -22,11 +23,12 @@ private:
     void tick();
     void rebuild();
     QTimer m_settle;
-    QFutureWatcher<QImage> m_render;
+    QFutureWatcher<QPair<QImage,QRectF>> m_render;
     quint64 m_request=0, m_pending=0, m_ready=0;
+    ArtworkMotion::Player m_player;
     QTimer m_timer;
     QElapsedTimer m_elapsed;
     double m_time = 0;
-    QPixmap m_backdrop;
+    QImage m_backdrop;
     QImage m_effects, m_next;
 };

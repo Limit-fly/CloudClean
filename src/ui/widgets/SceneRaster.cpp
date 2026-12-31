@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "ui/widgets/SceneRaster.h"
 #include <QPainter>
+#include "app/Artwork.h"
 #include <QImageReader>
 #include <array>
 #include <cmath>
@@ -89,7 +90,8 @@ QImage SceneRaster::preview(int preset,const QImage &custom,QSize bounds)
         return custom.scaled(custom.size().scaled(bounds,Qt::KeepAspectRatio).expandedTo({1,1}),
                              Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
     }
-    QImageReader reader(QStringLiteral(":/brand/scenes/%1.jpg").arg(preset));
+    QImageReader reader(Artwork::path(preset));
+    if (reader.size().isEmpty() || reader.size().width()*qint64(reader.size().height())>32000000) return {};
     reader.setScaledSize(reader.size().scaled(bounds,Qt::KeepAspectRatio));
     return reader.read();
 }
@@ -97,16 +99,44 @@ QImage SceneRaster::preview(int preset,const QImage &custom,QSize bounds)
 QImage SceneRaster::source(int preset, const QImage &custom)
 {
     // 高清渲染只读原图，不复用设置面板的小尺寸缩略图。
-    return custom.isNull() ? QImage(QStringLiteral(":/brand/scenes/%1.jpg").arg(preset)) : custom;
+    if (!custom.isNull()) return custom;
+    QImageReader reader(Artwork::path(preset));
+    if (reader.size().isEmpty() || reader.size().width()*qint64(reader.size().height())>32000000) return {};
+    return reader.read();
 }
 
-QImage SceneRaster::render(const QImage &source,QSize pixels,QSize logical,bool dark)
+QRect SceneRaster::crop(QSize source,QSize pixels,int id)
+{
+    const auto size=pixels.scaled(source,Qt::KeepAspectRatio).expandedTo({1,1});
+    return QRect((source.width()-size.width())/2,
+                 qRound((source.height()-size.height())*Artwork::verticalFocus(id)),
+                 size.width(),size.height());
+}
+
+// 在原图采样空间做有限的亮度反锐化。只在放大时执行一次，避免描边过冲和逐帧闪烁。
+static QImage detail(const QImage &image)
+{
+    auto out=image.copy();
+    for (int y=1;y<image.height()-1;++y) {
+        const auto row=[&](int dy){return reinterpret_cast<const QRgb *>(image.constScanLine(y+dy));};
+        auto *dst=reinterpret_cast<QRgb *>(out.scanLine(y));
+        const auto *a=row(-1), *b=row(0), *c=row(1);
+        for (int x=1;x<image.width()-1;++x) {
+            const int diff=4*qGray(b[x])-qGray(a[x])-qGray(c[x])-qGray(b[x-1])-qGray(b[x+1]);
+            const int gain=qBound(-9,diff/8,9);
+            dst[x]=qRgb(qBound(0,qRed(b[x])+gain,255),qBound(0,qGreen(b[x])+gain,255),
+                        qBound(0,qBlue(b[x])+gain,255));
+        }
+    }
+    return out;
+}
+
+QImage SceneRaster::render(const QImage &source,QSize pixels,QSize logical,bool dark,int id)
 {
     if (source.isNull() || pixels.isEmpty() || logical.isEmpty()) return {};
     // 先居中裁切再缩放，竖图和超宽图都不会创建越界的大画布。
-    const auto crop=pixels.scaled(source.size(),Qt::KeepAspectRatio).expandedTo({1,1});
-    const QRect region((source.width()-crop.width())/2,(source.height()-crop.height())/2,
-                       crop.width(),crop.height());
+    const QRect region=SceneRaster::crop(source.size(),pixels,id);
+    const auto crop=region.size();
     auto tint=dark ? QColor("#081224") : QColor("#F7FBFF");
     const bool up=pixels.width()>crop.width() || pixels.height()>crop.height();
     QImage out;
@@ -117,7 +147,7 @@ QImage SceneRaster::render(const QImage &source,QSize pixels,QSize logical,bool 
         QPainter p(&flat);
         p.drawImage(flat.rect(),source,region);
         p.end();
-        out=enlarge(flat,pixels);
+        out=enlarge(Artwork::layered(id) ? detail(flat) : flat,pixels);
     } else {
         out=QImage(pixels,QImage::Format_RGB32);
         if (out.isNull()) return {};
@@ -126,15 +156,22 @@ QImage SceneRaster::render(const QImage &source,QSize pixels,QSize logical,bool 
         p.setRenderHint(QPainter::SmoothPixmapTransform);
         p.drawImage(out.rect(),source,region);
     }
-    if (out.isNull()) return {};
+    // 局部动画需在原始像素上计算，文字衬底最后叠加以保持固定。
+    if (out.isNull() || Artwork::layered(id)) return out;
     // 衬底锚定逻辑坐标，在 100% 到 200% 的缩放下均对齐标题和页脚。
     QPainter bg(&out);
     bg.scale(double(pixels.width())/logical.width(),double(pixels.height())/logical.height());
+    shade(bg,logical,dark);
+    bg.end();
+    return out;
+}
+
+void SceneRaster::shade(QPainter &bg,QSize logical,bool dark)
+{
+    auto tint=dark ? QColor("#081224") : QColor("#F7FBFF");
     QLinearGradient fade(0,0,0,logical.height());
     auto stop=[&](double y,int a) {tint.setAlpha(a); fade.setColorAt(qBound(0.,y/logical.height(),1.),tint);};
     stop(0,0); stop(63,0); stop(64,215); stop(156,205); stop(202,15);
     stop(logical.height()-65,12); stop(logical.height()-35,208); stop(logical.height(),212);
     bg.fillRect(QRect(QPoint(),logical),fade);
-    bg.end();
-    return out;
 }

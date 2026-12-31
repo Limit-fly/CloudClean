@@ -202,17 +202,24 @@ void ThemeCanvas::requestPreview()
     const auto key=Theme::dynamic() ? QStringLiteral("preview/%1/%2").arg(o.preset).arg(o.scene.picture.cacheKey()) : QString();
     if (key==m_requested) return;
     m_requested=key;
+    m_player.reset();
     m_ready=false;
     if (key.isEmpty()) { m_preview={}; return; }
-    if (QPixmapCache::find(key,&m_preview)) { m_ready=true; return; }
+    if (QPixmapCache::find(key,&m_preview)) {
+        m_ready=true;
+        if (Artwork::layered(o.preset) && o.scene.picture.isNull()) m_player.reset(o.preset,m_preview.toImage());
+        return;
+    }
     // 快速连续切换时只解码最后一个选择。QPixmap 与缓存只在 GUI 线程操作。
     QTimer::singleShot(12,this,[this,key,o] {
         if (key!=m_requested || m_ready) return;
         auto *job=new QFutureWatcher<QImage>(this);
-        connect(job,&QFutureWatcherBase::finished,this,[this,job,key] {
+        connect(job,&QFutureWatcherBase::finished,this,[this,job,key,o] {
             job->deleteLater();
             if (key!=m_requested) return;
-            m_preview=QPixmap::fromImage(job->result());
+            const auto image=job->result();
+            m_preview=QPixmap::fromImage(image);
+            if (Artwork::layered(o.preset) && o.scene.picture.isNull()) m_player.reset(o.preset,image);
             m_ready=!m_preview.isNull();
             if (m_ready) QPixmapCache::insert(key,m_preview);
             update();
@@ -223,7 +230,8 @@ void ThemeCanvas::requestPreview()
 
 void ThemeCanvas::motion(QPainter &p,int id,double w,double h,double seconds)
 {
-    atmosphere(p,id,w,h,seconds);
+    // 更换为自定义图片后不沿用旧图的人物和水面坐标。
+    atmosphere(p,Artwork::layered(id) ? 10 : id,w,h,seconds);
 }
 
 void ThemeCanvas::panorama(QPainter &p,const QRectF &area,int id,double seconds)
@@ -239,14 +247,16 @@ void ThemeCanvas::panorama(QPainter &p,const QRectF &area,int id,double seconds)
         const auto o=Theme::current();
         p.fillRect(QRectF(0,0,w,h),o.dark ? QColor("#081224") : QColor("#F7FBFF"));
         p.setOpacity(1.-o.scene.background/100.);
-        p.drawPixmap(QRectF((w-size.width())/2,(h-size.height())/2,size.width(),size.height()),image,image.rect());
-        p.setOpacity(1.);
-        if (o.motion) motion(p,id,w,h,seconds);
+        const QRectF dest((w-size.width())/2,(h-size.height())*Artwork::verticalFocus(m_player.enabled()?id:-1),
+                          size.width(),size.height());
+        if (o.motion && !m_player.frame().isNull()) p.drawImage(dest,m_player.frame());
+        else p.drawPixmap(dest,image,image.rect());
+        if (o.motion && !m_player.enabled() && m_ready) motion(p,id,w,h,seconds);
     }
     p.restore();
 }
 
-ThemeCanvas::ThemeCanvas(Role role,QWidget *parent) : QWidget(parent),m_role(role)
+ThemeCanvas::ThemeCanvas(Role role,QWidget *parent) : QWidget(parent),m_role(role),m_player(this)
 {
     m_clock.start();
     if(role==Mascot) {
@@ -266,7 +276,9 @@ ThemeCanvas::ThemeCanvas(Role role,QWidget *parent) : QWidget(parent),m_role(rol
         // 累计相位，调速时画面连续，不因倍速提高刷新率。
         const auto dt=qMin<qint64>(m_clock.restart(),150);
         m_seconds+=dt*.001*(Theme::dynamic()?Theme::current().scene.rate():1.);
-        update();
+        if (m_player.enabled()) {
+            if (Theme::current().scene.background<100) m_player.advance(m_seconds);
+        } else update();
     });
     setProperty("themeCanvas",true);
     sync();

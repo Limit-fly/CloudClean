@@ -1,4 +1,4 @@
-# 云净清理 CloudClean（v1.10.1 · Windows）
+# 云净清理 CloudClean（v1.11.0 · Windows）
 
 Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理和硬件检测工具，使用 **C++17 + Qt 6.12.0（MinGW 64 位）** 开发。
 
@@ -9,7 +9,21 @@ Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理
 
 项目源代码按 [GNU GPL 3.0](LICENSE)（SPDX: GPL-3.0-only）发布。请从 [GitHub Releases](https://github.com/Limit-fly/CloudClean/releases) 获取发布包。仓库不包含本机扫描结果、私有测试数据和生成的二进制文件。
 
-[Code signing policy · 签名策略与配置](docs/code-signing.md) · [GitHub 签名与发布流程](https://github.com/Limit-fly/CloudClean/actions/workflows/signed-release.yml)。v1.10.1 及此前版本未签名，正式签名需获得 SignPath Foundation 批准。默认运行仅在隔离环境中演练。
+[Code signing policy · 签名策略与配置](docs/code-signing.md) · [GitHub 签名与发布流程](https://github.com/Limit-fly/CloudClean/actions/workflows/signed-release.yml)。v1.11.0 及此前版本未签名，正式签名需获得 SignPath Foundation 批准。默认运行仅在隔离环境中演练。
+
+## v1.11.0 新增 11 套内置动态主题
+
+打开 **外观设置 → 动态主题**，向下滚动即可预览全部 19 套动态主题。新增插画随单文件安装版、免安装便携版及在线更新一起提供，无需单独下载。升级保留原有主题和导入图片。若要恢复主题自带的画面，请点击「使用内置背景」。
+
+| 系列 | 新增主题 |
+| --- | --- |
+| 凡人修仙传 | 云海流岚、月下金叶、霜华回澜 |
+| 海贼王 | 逐浪晴空、乘风启航 |
+| 火影忍者 | 晴空金羽、木叶晴风、焰光集结 |
+| 灵笼 | 暮色微尘、晨光浮影 |
+| 犬夜叉 | 绯衣星河 |
+
+In **Appearance → Dynamic themes**, scroll through 19 built-in scenes. The 11 new animated illustrations are included in the Windows installer, portable ZIP and in-app update. Select **Use built-in image** to switch from a custom background to the scene artwork.
 
 ## v1.10.1 统一闪电图标
 
@@ -43,7 +57,7 @@ Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理
 
 ![卸载列表深色模式示例，使用沙盒测试数据](docs/themes/uninstall-dark.png)
 
-[查看浅色模式示例](docs/themes/uninstall-light.png) · [下载安装版及便携版](https://github.com/Limit-fly/CloudClean/releases/tag/v1.10.1)
+[查看浅色模式示例](docs/themes/uninstall-light.png) · [下载安装版及便携版](https://github.com/Limit-fly/CloudClean/releases/tag/v1.11.0)
 
 ## 动态主题与高清背景
 
@@ -59,16 +73,24 @@ Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理
 | 背景清晰度 | 自动按窗口物理像素渲染，最高约 4K。可降低到 1440p 或 1080p 的像素预算。 |
 | 导入图片 | PNG、JPEG、BMP，每张最多 32 MB、3200 万像素，单边最多 16384 像素。更换动态主题可以保留图片并切换特效。 |
 
-软件按比例居中裁切，使用显示器缩放比例，在切换屏幕或调整窗口后异步重建清晰底图。内置插画原始分辨率为 1983×793，放大时使用双三次插值。希望在 4K 屏上显示原生细节时，可导入 3840×2160 的图片。
+软件按窗口比例和显示器缩放比例裁切，切换屏幕或调整窗口后异步重建底图。原有八套插画分辨率为 1983×793，新增插画按各自构图保留关键区域。放大时使用双三次插值。希望在 4K 屏上显示原生细节时，可导入 3840×2160 的图片。
 
 导入的图片只在本机处理。应用后，软件会在设置目录保存一份最长边不超过 5120 像素、总像素约 830 万以内的副本。深色和浅色各自保存设置及图片。点击“使用内置背景”并应用会移除相应副本，原文件保留。
+
+### 内置插画动态主题
+
+新增 11 张插画按固定编号列在 `assets/cloudclean.qrc`，与预设和运动区域一一对应。开发者的 `backImage` 目录和用户自行导入的图片不会被构建脚本自动收集。插画来源及使用说明见 [分发说明](THIRD_PARTY.md)。
+
+「乘风启航」保留人物头部、手臂和衣物原貌，仅蓝色发梢、云层和光点运动。「逐浪晴空」仅显示闪烁星光。「木叶晴风」的火红落叶在飞行中逐渐燃烧。更换为自定义图片时停用原构图专用的局部变形。
+
+新增插画在 1× 速度下以 24 秒为一个周期。发梢、衣料、云层和水面的运动范围按画面分别标注。程序使用显示器的物理分辨率计算取景范围，放大时进行轻度锐化和双三次插值。插值无法还原原图缺失的细节。
 
 ![全窗口动态主题 · 月下疾影](docs/themes/panorama.jpg)
 
 [查看主题选择器](docs/themes/dynamic.png) · [查看更新设置](docs/themes/settings.png)
 
 - **传统主题**保留云净伙伴（A）、云朵红（B）、薄荷工作台（C）、星夜紫（D）。首次使用时浅色选 A，深色选 D。两种模式独立保存选择和自定义配色，升级保留已有偏好。
-- **动态主题**保留八套原创场景。标题栏、侧栏和八个页面共享同一幅全景。主窗口缓存底图，动效约每秒刷新 12 次，只重绘变化区域。最小化、隐藏或切出窗口时暂停，关闭动效仍保留静态背景。可在左侧「外观设置」预览并选择，在同一窗口关闭动效。所有场景随程序本地分发，不联网加载图片或播放声音。
+- **动态主题**包含原有八套场景和新增的 11 套插画。标题栏、侧栏和八个页面共享同一幅全景。主窗口缓存底图，动效约每秒刷新 12 次，只重绘变化区域。最小化、隐藏或切出窗口时暂停，关闭动效仍保留静态背景。可在左侧「外观设置」预览并选择，在同一窗口关闭动效。内置场景随程序本地分发，不联网加载图片或播放声音。
 - **云净伙伴**带有小爪印、漂浮云朵和纸飞机，点击清理汇总卡中的电脑小伙伴试试。程序图标保留「我的电脑」的显示器与主机轮廓，用屏幕表情、金属边框和青蓝高光表现动漫风格，左下角保留红色 C 徽章。
 
 | 系列 | 场景一 | 场景二 |
@@ -80,12 +102,12 @@ Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理
 
 ## 安装与更新
 
-- [单文件安装版 EXE](https://github.com/Limit-fly/CloudClean/releases/download/v1.10.1/CloudClean-1.10.1-win64-setup.exe) 支持简体中文和英文，可离线安装到当前用户目录，默认创建开始菜单入口，可选桌面快捷方式。可在 Windows 已安装应用中卸载，用户配置和备份保留。
-- [便携版 ZIP](https://github.com/Limit-fly/CloudClean/releases/download/v1.10.1/CloudClean-1.10.1-win64.zip) 完整解压后直接运行。在线更新仍使用 ZIP，安装版和便携版的应用程序文件相同。
+- [单文件安装版 EXE](https://github.com/Limit-fly/CloudClean/releases/download/v1.11.0/CloudClean-1.11.0-win64-setup.exe) 支持简体中文和英文，可离线安装到当前用户目录，默认创建开始菜单入口，可选桌面快捷方式。可在 Windows 已安装应用中卸载，用户配置和备份保留。
+- [便携版 ZIP](https://github.com/Limit-fly/CloudClean/releases/download/v1.11.0/CloudClean-1.11.0-win64.zip) 完整解压后直接运行。在线更新仍使用 ZIP，安装版和便携版的应用程序文件相同。
 
 - **启动检查默认关闭**，从 v1.5.0 或更早版本首次升级后需要重新勾选。左侧 **设置 → 软件更新** 可开启「自动更新（启动时检查）」或直接点击「检查更新」。关于页也保留手动入口。发现新版本时可以选择稍后再说，只有确认“更新并重启”后才开始下载。
 - 校验并解压到安装目录下的临时文件夹，退出旧进程后逐项备份、替换并重启。遇到文件占用或新版启动失败时尝试恢复旧版。详见[更新流程和回滚限制](docs/windows-integration.md#在线更新)。
-- **如果旧版弹出黑色更新框**，请关闭弹窗并退出旧程序，完整解压 v1.10.1 到可写的新目录，打开新目录中的 CloudClean.exe。v1.3.0 或更早版本也请手动升级。请保留 CloudClean.Update.exe 及所有依赖。建议使用独立目录，避免放在需要提权的位置。
+- **如果旧版弹出黑色更新框**，请关闭弹窗并退出旧程序，完整解压 v1.11.0 到可写的新目录，打开新目录中的 CloudClean.exe。v1.3.0 或更早版本也请手动升级。请保留 CloudClean.Update.exe 及所有依赖。建议使用独立目录，避免放在需要提权的位置。
 - 在左侧 **外观设置** 预览主题，切换深浅模式，调整强调色、顶栏颜色及圆角。点击“应用主题”保存，取消会恢复原设置。为保证文字可读性，程序会调整过亮的按钮或顶栏颜色。
 
 | 云净伙伴 · 浅色 | 云朵红 · 浅色 |
@@ -98,7 +120,7 @@ Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理
 
 ### 本地预览工具
 
-程序图标源文件为 `assets/cloudclean.png`，可用 `scripts/build-icon.ps1` 生成包含十档尺寸的 ICO。主题图由内置图像生成工具制作，动画由 Qt 绘制。主题参数、设置对话框和动画分别位于 Theme、AppearanceDialog 和 ThemeCanvas。
+程序图标源文件为 `assets/cloudclean.png`，可用 `scripts/build-icon.ps1` 生成包含十档尺寸的 ICO。动画由 Qt 绘制。Theme 管理主题参数，AppearanceDialog 负责设置，Artwork 和 ArtworkLayers 定义插画及运动区域。ArtworkMotion 在后台生成帧，由 ThemeCanvas 和 WindowScene 负责预览和全窗口显示。
 
 在已编译的 Windows 开发环境中执行以下命令即可导出离线动态预览页。生成工具需要 Node.js，运行云净清理不需要 Node.js。
 
@@ -108,7 +130,7 @@ $env:CLOUDCLEAN_CAPTURE_TESTS = '1'
 node scripts/make-gallery.cjs
 ```
 
-打开 `dist/CloudClean-Motion.html` 浏览八套动效，展开查看实际窗口。预览页使用 12 帧每秒的 Qt 透明特效序列，程序内按 20 帧每秒绘制。
+打开 `dist/CloudClean-Motion.html` 浏览原有八套动效，展开查看实际窗口。预览页使用 12 帧每秒的 Qt 透明特效序列，主窗口约每秒刷新 12 次。
 
 ## 主要功能
 
@@ -135,7 +157,7 @@ node scripts/make-gallery.cjs
 
 ### 1. 使用便携版
 
-可直接运行 `dist/CloudClean/` 内的程序，或完整解压 `dist/CloudClean-1.10.1-win64.zip` 后运行。请保留同目录下的 Qt 运行库与平台插件。
+可直接运行 `dist/CloudClean/` 内的程序，或完整解压 `dist/CloudClean-1.11.0-win64.zip` 后运行。请保留同目录下的 Qt 运行库与平台插件。
 
 ```text
 双击  scripts\run.bat        （等价于运行 dist\CloudClean\CloudClean.exe）

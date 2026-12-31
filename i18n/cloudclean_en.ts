@@ -2522,6 +2522,70 @@ Continue only if you trust this uninstaller.
       <translation>Jade Peaks</translation>
     </message>
     <message>
+      <source>焰光集结</source>
+      <translation>Ember Pact</translation>
+    </message>
+    <message>
+      <source>云海流岚</source>
+      <translation>Cloud Veil</translation>
+    </message>
+    <message>
+      <source>霜华回澜</source>
+      <translation>Frost Tide</translation>
+    </message>
+    <message>
+      <source>月下金叶</source>
+      <translation>Moonlit Gold</translation>
+    </message>
+    <message>
+      <source>晴空金羽</source>
+      <translation>Sunlit Sky</translation>
+    </message>
+    <message>
+      <source>木叶晴风</source>
+      <translation>Leaf Village</translation>
+    </message>
+    <message>
+      <source>暮色微尘</source>
+      <translation>Amber Dusk</translation>
+    </message>
+    <message>
+      <source>晨光浮影</source>
+      <translation>First Light</translation>
+    </message>
+    <message>
+      <source>绯衣星河</source>
+      <translation>Crimson Stars</translation>
+    </message>
+    <message>
+      <source>乘风启航</source>
+      <translation>Set Sail</translation>
+    </message>
+    <message>
+      <source>逐浪晴空</source>
+      <translation>High Tide</translation>
+    </message>
+    <message>
+      <source>火影忍者</source>
+      <translation>Naruto</translation>
+    </message>
+    <message>
+      <source>凡人修仙传</source>
+      <translation>Immortal Journey</translation>
+    </message>
+    <message>
+      <source>灵笼</source>
+      <translation>Ling Cage</translation>
+    </message>
+    <message>
+      <source>犬夜叉</source>
+      <translation>Inuyasha</translation>
+    </message>
+    <message>
+      <source>海贼王</source>
+      <translation>One Piece</translation>
+    </message>
+    <message>
       <source>月照莲池</source>
       <translation>Lotus Moon</translation>
     </message>
