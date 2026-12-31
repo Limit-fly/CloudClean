@@ -1,4 +1,4 @@
-# 云净清理 CloudClean（v1.12.0 · Windows）
+# 云净清理 CloudClean（v1.12.1 · Windows）
 
 Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理和硬件检测工具，使用 **C++17 + Qt 6.12.0（MinGW 64 位）** 开发。
 
@@ -9,9 +9,9 @@ Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理
 
 项目源代码按 [GNU GPL 3.0](LICENSE)（SPDX: GPL-3.0-only）发布。请从 [GitHub Releases](https://github.com/Limit-fly/CloudClean/releases) 获取发布包。仓库不包含本机扫描结果、私有测试数据和生成的二进制文件。
 
-[Code signing policy · 签名策略与配置](docs/code-signing.md) · [GitHub 签名与发布流程](https://github.com/Limit-fly/CloudClean/actions/workflows/signed-release.yml)。v1.12.0 及此前版本未签名，正式签名需获得 SignPath Foundation 批准。默认运行仅在隔离环境中演练。
+[Code signing policy · 签名策略与配置](docs/code-signing.md) · [GitHub 签名与发布流程](https://github.com/Limit-fly/CloudClean/actions/workflows/signed-release.yml)。v1.12.1 及此前版本未签名，正式签名需获得 SignPath Foundation 批准。默认运行仅在隔离环境中演练。
 
-## 系统空间管理 · 开发版
+## v1.12.1 系统空间管理
 
 在「垃圾清理 → 系统空间管理 → 分析与管理」中按需分析。当前占用、预计可释放空间、操作按钮和复测结果都在云净内。系统维护需要管理员权限，普通权限下点击「管理员分析」打开云净的独立管理视图。UAC 授权只启动视图，不授权删除。后果提示和执行合并为一次确认。
 
@@ -26,7 +26,7 @@ Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理
 
 「—」表示缺少可信读数。不要把各行数字相加。操作后显示复测变化，磁盘可用空间还受系统其他活动影响。
 
-**Development build** · Open **Disk cleanup → Analyze storage**. The view reports usage and estimated savings per item. Only eligible Windows cleanup files are counted. Component cleanup may overlap with update cleanup. Shared snapshot usage cannot predict savings per restore point. CloudClean keeps the newest point and limits Recycle Bin cleanup to the current user's system drive. Each action requires one in-app confirmation. UAC opens CloudClean's administrator view without performing cleanup.
+**v1.12.1** · Open **Disk cleanup → Analyze storage**. The view reports usage and estimated savings per item. Only eligible Windows cleanup files are counted. Component cleanup may overlap with update cleanup. Shared snapshot usage cannot predict savings per restore point. CloudClean keeps the newest point and limits Recycle Bin cleanup to the current user's system drive. Each action requires one in-app confirmation. UAC opens CloudClean's administrator view without performing cleanup.
 
 ## v1.12.0 八类清理与系统空间管理
 
@@ -102,7 +102,7 @@ In **Appearance → Dynamic themes**, scroll through 19 built-in scenes. The 11 
 
 ![卸载列表深色模式示例，使用沙盒测试数据](docs/themes/uninstall-dark.png)
 
-[查看浅色模式示例](docs/themes/uninstall-light.png) · [下载安装版及便携版](https://github.com/Limit-fly/CloudClean/releases/tag/v1.12.0)
+[查看浅色模式示例](docs/themes/uninstall-light.png) · [下载安装版及便携版](https://github.com/Limit-fly/CloudClean/releases/tag/v1.12.1)
 
 ## 动态主题与高清背景
 
@@ -147,12 +147,12 @@ In **Appearance → Dynamic themes**, scroll through 19 built-in scenes. The 11 
 
 ## 安装与更新
 
-- [单文件安装版 EXE](https://github.com/Limit-fly/CloudClean/releases/download/v1.12.0/CloudClean-1.12.0-win64-setup.exe) 支持简体中文和英文，可离线安装到当前用户目录，默认创建开始菜单入口，可选桌面快捷方式。可在 Windows 已安装应用中卸载，用户配置和备份保留。
-- [便携版 ZIP](https://github.com/Limit-fly/CloudClean/releases/download/v1.12.0/CloudClean-1.12.0-win64.zip) 完整解压后直接运行。在线更新仍使用 ZIP，安装版和便携版的应用程序文件相同。
+- [单文件安装版 EXE](https://github.com/Limit-fly/CloudClean/releases/download/v1.12.1/CloudClean-1.12.1-win64-setup.exe) 支持简体中文和英文，可离线安装到当前用户目录，默认创建开始菜单入口，可选桌面快捷方式。可在 Windows 已安装应用中卸载，用户配置和备份保留。
+- [便携版 ZIP](https://github.com/Limit-fly/CloudClean/releases/download/v1.12.1/CloudClean-1.12.1-win64.zip) 完整解压后直接运行。在线更新仍使用 ZIP，安装版和便携版的应用程序文件相同。
 
 - **启动检查默认关闭**，从 v1.5.0 或更早版本首次升级后需要重新勾选。左侧 **设置 → 软件更新** 可开启「自动更新（启动时检查）」或直接点击「检查更新」。关于页也保留手动入口。发现新版本时可以选择稍后再说，只有确认“更新并重启”后才开始下载。
 - 校验并解压到安装目录下的临时文件夹，退出旧进程后逐项备份、替换并重启。遇到文件占用或新版启动失败时尝试恢复旧版。详见[更新流程和回滚限制](docs/windows-integration.md#在线更新)。
-- **如果旧版弹出黑色更新框**，请关闭弹窗并退出旧程序，完整解压 v1.12.0 到可写的新目录，打开新目录中的 CloudClean.exe。v1.3.0 或更早版本也请手动升级。请保留 CloudClean.Update.exe 及所有依赖。建议使用独立目录，避免放在需要提权的位置。
+- **如果旧版弹出黑色更新框**，请关闭弹窗并退出旧程序，完整解压 v1.12.1 到可写的新目录，打开新目录中的 CloudClean.exe。v1.3.0 或更早版本也请手动升级。请保留 CloudClean.Update.exe 及所有依赖。建议使用独立目录，避免放在需要提权的位置。
 - 在左侧 **外观设置** 预览主题，切换深浅模式，调整强调色、顶栏颜色及圆角。点击“应用主题”保存，取消会恢复原设置。为保证文字可读性，程序会调整过亮的按钮或顶栏颜色。
 
 | 云净伙伴 · 浅色 | 云朵红 · 浅色 |
@@ -202,7 +202,7 @@ node scripts/make-gallery.cjs
 
 ### 1. 使用便携版
 
-可直接运行 `dist/CloudClean/` 内的程序，或完整解压 `dist/CloudClean-1.12.0-win64.zip` 后运行。请保留同目录下的 Qt 运行库与平台插件。
+可直接运行 `dist/CloudClean/` 内的程序，或完整解压 `dist/CloudClean-1.12.1-win64.zip` 后运行。请保留同目录下的 Qt 运行库与平台插件。
 
 ```text
 双击  scripts\run.bat        （等价于运行 dist\CloudClean\CloudClean.exe）

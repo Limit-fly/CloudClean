@@ -1482,10 +1482,10 @@ int main(int argc, char *argv[])
     testRemoval(temp.path());
     section(QStringLiteral("在线更新元数据验证"));
     ReleaseAsset release;
-    const QByteArray metadata = R"({"draft":false,"prerelease":false,"tag_name":"v1.12.0","assets":[{"name":"CloudClean-1.12.0-win64.zip","size":103,"digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","browser_download_url":"https://github.com/Limit-fly/CloudClean/releases/download/v1.12.0/CloudClean-1.12.0-win64.zip"}]})";
-    check(ReleaseClient::parse(metadata,"1.11.2",release) == ReleaseClient::Available
-          && release.sha256.size()==32 && release.version=="1.12.0",QStringLiteral("按版本号识别更高的正式版"));
-    check(ReleaseClient::parse(metadata,"1.12.0",release) == ReleaseClient::Current
+    const QByteArray metadata = R"({"draft":false,"prerelease":false,"tag_name":"v1.12.1","assets":[{"name":"CloudClean-1.12.1-win64.zip","size":103,"digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","browser_download_url":"https://github.com/Limit-fly/CloudClean/releases/download/v1.12.1/CloudClean-1.12.1-win64.zip"}]})";
+    check(ReleaseClient::parse(metadata,"1.12.0",release) == ReleaseClient::Available
+          && release.sha256.size()==32 && release.version=="1.12.1",QStringLiteral("按版本号识别更高的正式版"));
+    check(ReleaseClient::parse(metadata,"1.12.1",release) == ReleaseClient::Current
           && ReleaseClient::parse(metadata,"2.0.0",release) == ReleaseClient::Current,QStringLiteral("禁止重复更新或降级"));
     for (const auto &bad : {QByteArray(metadata).replace("github.com","example.org"),
                             QByteArray(metadata).replace("sha256","md5"),

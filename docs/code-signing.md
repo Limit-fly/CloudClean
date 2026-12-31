@@ -1,6 +1,6 @@
 # Code signing policy
 
-云净清理的 v1.12.0 和此前版本没有公开受信任的 Windows 数字签名。只有发布说明明确标注已签名，且三个 EXE 均通过 Windows 验签的版本才适用以下正式签名策略。测试证书仅在临时 GitHub Windows 虚拟机中使用，不发布测试包。
+云净清理的 v1.12.1 和此前版本没有公开受信任的 Windows 数字签名。只有发布说明明确标注已签名，且三个 EXE 均通过 Windows 验签的版本才适用以下正式签名策略。测试证书仅在临时 GitHub Windows 虚拟机中使用，不发布测试包。
 
 ## 签名范围与责任
 
@@ -38,4 +38,4 @@
 
 ## English
 
-Public releases through v1.12.0 are unsigned. The proposed SignPath Foundation service requires acceptance and manual approval. [Limit-fly](https://github.com/Limit-fly) maintains the repository, reviews external contributions and approves signing requests. Only the two project executables and the offline installer are in scope. Disposable rehearsal keys are never trusted or distributed. The app processes scan data locally. Checking for updates or downloading releases contacts GitHub, subject to its [privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement). Startup checks are opt-in.
+Public releases through v1.12.1 are unsigned. The proposed SignPath Foundation service requires acceptance and manual approval. [Limit-fly](https://github.com/Limit-fly) maintains the repository, reviews external contributions and approves signing requests. Only the two project executables and the offline installer are in scope. Disposable rehearsal keys are never trusted or distributed. The app processes scan data locally. Checking for updates or downloading releases contacts GitHub, subject to its [privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement). Startup checks are opt-in.
