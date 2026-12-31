@@ -49,6 +49,7 @@ static quint64 cpuTime()
 #include <QPushButton>
 #include <QSet>
 #include <QStyleFactory>
+#include <QStyleOptionSpinBox>
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTextStream>
@@ -680,7 +681,19 @@ int main(int argc, char *argv[])
                   QStringLiteral("背景和卡片滑块分别实时预览，未应用也能看到变化"));
             motion->click();
             speed->setValue(155);
-            dialog.findChild<QComboBox *>("sceneQuality")->setCurrentIndex(1);
+            auto *quality=dialog.findChild<QComboBox *>("sceneQuality");
+            // 点击右侧图标必须仍能打开 Qt 原生选项列表，键盘选择同步更新预览。
+            QTest::mouseClick(quality,Qt::LeftButton,Qt::NoModifier,
+                              QPoint(quality->width()-17,quality->height()/2));
+            const bool opened=quality->view()->isVisible();
+            if (opened) {
+                QTest::keyClick(quality->view(),Qt::Key_Home);
+                QTest::keyClick(quality->view(),Qt::Key_Down);
+                QTest::keyClick(quality->view(),Qt::Key_Return);
+            }
+            check(opened && !quality->view()->isVisible() && quality->currentIndex()==1
+                      && Theme::current().scene.limit==1440,
+                  QStringLiteral("点击清晰度箭头展开列表，键盘选择 1440p 并即时预览"));
             check(Theme::current().scene.rate()==1.55 && speed->isEnabled() && card->maximum()==35,
                   QStringLiteral("动画倍速独立于刷新率，文字区域限制最大透明度"));
             dialog.findChild<QPushButton *>("preset6")->click();
@@ -1807,7 +1820,26 @@ int main(int argc, char *argv[])
         testInstallDetails();
         window.activateWindow();
         findButtonByPrefix(&window, "  大文件查找")->click();
-        large->findChild<QSpinBox *>()->setValue(1);
+        auto *size=large->findChild<QSpinBox *>();
+        QStyleOptionSpinBox opt;
+        opt.initFrom(size);
+        const auto minus=size->style()->subControlRect(QStyle::CC_SpinBox,&opt,QStyle::SC_SpinBoxDown,size);
+        const auto plus=size->style()->subControlRect(QStyle::CC_SpinBox,&opt,QStyle::SC_SpinBoxUp,size);
+        QTest::mouseClick(size,Qt::LeftButton,Qt::NoModifier,plus.center());
+        const int incremented=size->value();
+        QTest::mouseClick(size,Qt::LeftButton,Qt::NoModifier,minus.center());
+        check(minus.right()<plus.left() && minus.center().y()==plus.center().y()
+                  && incremented==101 && size->value()==100,
+              QStringLiteral("大文件大小框的减号和加号独立命中，单击只调整一次"));
+        size->setValue(size->maximum());
+        QTest::mouseClick(size,Qt::LeftButton,Qt::NoModifier,plus.center());
+        const bool upperBound=size->value()==size->maximum();
+        size->selectAll();
+        QTest::keyClick(size,Qt::Key_1);
+        QTest::keyClick(size,Qt::Key_Return);
+        QTest::mouseClick(size,Qt::LeftButton,Qt::NoModifier,minus.center());
+        check(upperBound && size->value()==1 && size->text()=="1 MB",
+              QStringLiteral("大小框支持直接输入，增减不越界且保留 MB 单位"));
         findButtonByPrefix(large, "开始扫描")->click();
         auto *results = large->findChild<QTreeWidget *>("largeFilesTable");
         check(waitFor([large] { return !large->busy(); }, 8000)

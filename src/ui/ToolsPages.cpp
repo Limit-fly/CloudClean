@@ -5,6 +5,7 @@
 #include "ui/RemovalDialog.h"
 #include "core/AppResidue.h"
 #include "ui/widgets/ContextMenus.h"
+#include "ui/widgets/FieldControls.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QMenu>
@@ -151,13 +152,15 @@ LargeFilesPage::LargeFilesPage(const AppConfig &config, QWidget *parent)
             m_summary->setText(QCoreApplication::translate("CloudClean", "选择最小文件大小，然后开始扫描"));
         }
     });
-    bar->addWidget(new QLabel(QCoreApplication::translate("CloudClean", "至少")));
-    m_threshold = new QSpinBox;
+    auto *minimum=new QLabel(QCoreApplication::translate("CloudClean", "至少"));
+    bar->addWidget(minimum);
+    m_threshold = FieldControls::number();
+    minimum->setBuddy(m_threshold);
+    m_threshold->setAccessibleName(minimum->text()+" (MB)");
     ContextMenus::attach(m_threshold->findChild<QLineEdit *>());
     m_threshold->setRange(1, 1048576);
     m_threshold->setValue(100);
     m_threshold->setSuffix(" MB");
-    m_threshold->setMinimumHeight(34);
     bar->addWidget(m_threshold);
     m_locate = button(bar, QCoreApplication::translate("CloudClean", "定位文件"));
     m_locate->setEnabled(false);
@@ -283,10 +286,9 @@ UninstallPage::UninstallPage(const AppConfig &config, QWidget *parent)
     m_residue = new QCheckBox(QCoreApplication::translate("CloudClean", "卸载后检查残留"));
     m_residue->setChecked(true);
     bar->addWidget(m_residue);
-    m_mode = new QComboBox;
+    m_mode = FieldControls::choice();
     m_mode->setObjectName("uninstallMode");
     m_mode->addItems({QCoreApplication::translate("CloudClean", "普通卸载"), QCoreApplication::translate("CloudClean", "静默卸载"), QCoreApplication::translate("CloudClean", "强制卸载")});
-    m_mode->setMinimumHeight(34);
     m_mode->setEnabled(!m_sandbox);
     m_residue->setEnabled(!m_sandbox);
     bar->addWidget(m_mode);

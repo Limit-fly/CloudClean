@@ -3,6 +3,8 @@
 QT += concurrent
 HEADERS += $$PWD/src/app/WorkPools.h $$PWD/src/workers/WorkerLifetime.h
 HEADERS += $$PWD/src/ui/widgets/ContextMenus.h
+HEADERS += $$PWD/src/ui/widgets/FieldControls.h
+SOURCES += $$PWD/src/ui/widgets/FieldControls.cpp
 SOURCES += $$PWD/src/ui/widgets/ContextMenus.cpp
 win32:LIBS += -lmsi
 HEADERS += $$PWD/src/ui/InstallDetails.h

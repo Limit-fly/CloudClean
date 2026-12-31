@@ -778,7 +778,49 @@ QComboBox, QSpinBox, QPlainTextEdit, QAbstractItemView, QTreeWidget, QListView, 
     background: #FFFFFF; alternate-background-color: #FAFAFB;
     selection-background-color: #FFE4E4; selection-color: #1F1F1F;
 }
-QComboBox,QSpinBox { border:1px solid #DCDCDE; border-radius:6px; padding:3px 7px; }
+/* 与同一工具栏的次要按钮等高。只匹配自有控件，文件对话框仍用 Qt 的布局。 */
+QComboBox[fieldControl="true"], QSpinBox[fieldControl="true"] {
+    min-height:36px; padding:0 11px 0 12px;
+    border:1px solid #E1E1E4; border-radius:14px; color:#1F1F1F;
+}
+QComboBox[fieldControl="true"]:enabled:hover, QSpinBox[fieldControl="true"]:enabled:hover,
+QComboBox[fieldControl="true"]:focus, QComboBox[fieldControl="true"]:on,
+QSpinBox[fieldControl="true"]:focus { border-color:#EC4141; }
+QComboBox[fieldControl="true"]:disabled, QSpinBox[fieldControl="true"]:disabled {
+    color:#858588; background:#F7F7F8;
+}
+QComboBox[fieldControl="true"]::drop-down {
+    subcontrol-origin:padding; subcontrol-position:center right;
+    width:34px; background:transparent; border:none;
+}
+/* Qt 已为两个按钮预留空间。编辑区的文字边距由内部 QLineEdit 设置。 */
+QSpinBox[fieldControl="true"] { padding:0; }
+QSpinBox[fieldControl="true"]::up-button, QSpinBox[fieldControl="true"]::down-button {
+    subcontrol-origin:padding; subcontrol-position:center right;
+    width:26px; height:26px; right:5px;
+    border:none; border-radius:8px; background:#FFF1F1;
+}
+QSpinBox[fieldControl="true"]::down-button { right:35px; }
+QSpinBox[fieldControl="true"]::up-button:hover, QSpinBox[fieldControl="true"]::down-button:hover {
+    background:#FFE4E4;
+}
+QSpinBox[fieldControl="true"]::up-button:pressed, QSpinBox[fieldControl="true"]::down-button:pressed {
+    background:#FFD9D9;
+}
+QSpinBox[fieldControl="true"]::up-button:off, QSpinBox[fieldControl="true"]::down-button:off,
+QSpinBox[fieldControl="true"]::up-button:disabled, QSpinBox[fieldControl="true"]::down-button:disabled {
+    background:transparent;
+}
+/* 箭头与加减号由 FieldControls 按设备像素比绘制，隐藏平台的立体按钮。 */
+QComboBox[fieldControl="true"]::down-arrow, QSpinBox[fieldControl="true"]::up-arrow,
+QSpinBox[fieldControl="true"]::down-arrow { image:none; border:none; width:0; height:0; }
+QListView#fieldOptions {
+    border:1px solid #E1E1E4; padding:4px; background:#FFFFFF; color:#1F1F1F;
+    selection-color:#1F1F1F; selection-background-color:#FFE4E4;
+}
+QListView#fieldOptions::item { min-height:32px; padding:0 7px; border-radius:6px; }
+QListView#fieldOptions::item:hover { background:#FFF1F1; }
+QListView#fieldOptions::item:selected { background:#FFE4E4; color:#1F1F1F; }
 QTabBar::tab {background: #F7F7F8; color:#55555A; padding:8px 16px;}
 QTabBar::tab:selected { background:#FFE4E4; color:#EC4141; }
 QTabWidget::pane {border:1px solid #EDEDEF;}

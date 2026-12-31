@@ -2,6 +2,7 @@
 #include "ui/SceneControls.h"
 #include "app/Theme.h"
 #include "ui/widgets/MessageDialog.h"
+#include "ui/widgets/FieldControls.h"
 #include <QFileDialog>
 #include "app/WorkPools.h"
 #include <QFutureWatcher>
@@ -45,7 +46,8 @@ SceneControls::SceneControls(QWidget *parent) : QWidget(parent)
     m_card=add(1,"sceneCard",QCoreApplication::translate("CloudClean","卡片透明度"),0,SceneStyle::maxCard);
     m_speed=add(2,"sceneSpeed",QCoreApplication::translate("CloudClean","动画速度"),SceneStyle::minSpeed,SceneStyle::maxSpeed);
     auto *qualityLabel=new QLabel(QCoreApplication::translate("CloudClean","背景清晰度"));
-    m_quality=new QComboBox;
+    m_quality=FieldControls::choice();
+    qualityLabel->setBuddy(m_quality);
     m_quality->setObjectName("sceneQuality");
     m_quality->setAccessibleName(qualityLabel->text());
     m_quality->addItem(QCoreApplication::translate("CloudClean","自动（最高 4K）"),0);
