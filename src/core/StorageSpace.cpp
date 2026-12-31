@@ -7,7 +7,7 @@
 #include <QDir>
 #include <QProcess>
 #include <QRegularExpression>
-#include <QThread>
+#include <cstring>
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <powrprof.h>
@@ -26,6 +26,10 @@ QString failure(quint32 code)
 bool sandbox(const AppConfig &config) {return config.sandbox || config.env.sandbox;}
 
 #ifdef Q_OS_WIN
+struct ShellApartment {
+    HRESULT init=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
+    ~ShellApartment() {if (SUCCEEDED(init)) CoUninitialize();}
+};
 // 磁盘范围只能来自系统 API，禁止把配置或用户选择的路径传给系统工具。
 QString systemRoot()
 {
@@ -71,6 +75,7 @@ Reading sleepFile(const QString &root)
 
 Reading recycle(const QString &root)
 {
+    ShellApartment com;
     Reading r;
     SHQUERYRBINFO info{};
     info.cbSize=sizeof(info);
@@ -136,7 +141,10 @@ DWORD removeOne(quint32 id)
     HMODULE mod=LoadLibraryExW(L"srclient.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!mod) return GetLastError();
     using Remove=DWORD (WINAPI *)(DWORD);
-    auto fn=reinterpret_cast<Remove>(GetProcAddress(mod,"SRRemoveRestorePoint"));
+    auto address=GetProcAddress(mod,"SRRemoveRestorePoint");
+    Remove fn=nullptr;
+    static_assert(sizeof(fn)==sizeof(address));
+    std::memcpy(&fn,&address,sizeof(fn));
     const DWORD rc=fn ? fn(id) : ERROR_NOT_SUPPORTED;
     FreeLibrary(mod);
     return rc;
@@ -267,6 +275,7 @@ Outcome perform(Action action,const AppConfig &config,const Reading &expected)
         break;
     }
     case Action::Recycle: {
+        ShellApartment com;
         const auto now=recycle(root);
         if (!now.available || now.count!=expected.count || now.used!=expected.used) return out;
         const auto hr=SHEmptyRecycleBinW(nullptr,root.toStdWString().c_str(),

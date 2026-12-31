@@ -5,7 +5,9 @@
 #include <QFile>
 #include <QDir>
 #include <QTextStream>
-#include <QTemporaryFile>
+#include <QUuid>
+#include <QScopeGuard>
+#include <objbase.h>
 #include <windows.h>
 #include <shellapi.h>
 
@@ -20,6 +22,8 @@ static void print(const char *name,const Reading &r)
 int main(int argc,char **argv)
 {
     QCoreApplication app(argc,argv);
+    const HRESULT init=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
+    auto com=qScopeGuard([init]{if (SUCCEEDED(init)) CoUninitialize();});
     const auto config=AppConfig::fromCommandLine({});
     logLine.setEncoding(QStringConverter::Utf8);
     const QString mode=app.arguments().value(1);
@@ -58,15 +62,20 @@ int main(int argc,char **argv)
         const auto initial=inspect(Action::Recycle,config);
         print("Recycle initial",initial);
         if (initial.count!=0) return 11;
-        QTemporaryFile file(config.env.root+"CloudCleanVM_XXXXXX.tmp");
-        if (!file.open() || file.write(QByteArray(1048576,'x'))!=1048576) return 12;
+        QFile file(config.env.root+"CloudCleanVM_"+QUuid::createUuid().toString(QUuid::Id128)+".tmp");
+        if (!file.open(QIODevice::NewOnly|QIODevice::WriteOnly) || file.write(QByteArray(1048576,'x'))!=1048576) {
+            logLine<<"fixture write failed "<<file.errorString()<<Qt::endl;
+            return 12;
+        }
         file.close();
         auto path=QDir::toNativeSeparators(file.fileName()).toStdWString();
         path.push_back(L'\0');
         SHFILEOPSTRUCTW move{};
         move.wFunc=FO_DELETE;move.pFrom=path.c_str();
         move.fFlags=FOF_ALLOWUNDO|FOF_SILENT|FOF_NOCONFIRMATION|FOF_NOERRORUI;
-        if (SHFileOperationW(&move) || move.fAnyOperationsAborted || file.exists()) return 13;
+        int rc=SHFileOperationW(&move);
+        logLine<<"Recycle fixture move code="<<rc<<" aborted="<<move.fAnyOperationsAborted<<" exists="<<file.exists()<<Qt::endl;
+        if (rc || move.fAnyOperationsAborted || file.exists()) return 13;
         auto before=inspect(Action::Recycle,config);
         print("Recycle fixture",before);
         if (before.count!=1 || before.used!=1048576) return 14;
@@ -88,6 +97,7 @@ int main(int argc,char **argv)
             act("Restore",Action::Protection,r);
         else logLine<<"SKIP no isolated pair of restore points"<<Qt::endl;
     } else if (mode=="update") test("Update",Action::Disk);
+    else if (mode=="delivery") test("Delivery",Action::Delivery);
     else if (mode=="components") test("WinSxS",Action::Components);
     else return 18;
     return errors;
