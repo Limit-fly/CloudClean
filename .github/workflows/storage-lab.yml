@@ -1,0 +1,70 @@
+name: Storage VM lab
+on:
+  push:
+    branches: [test/storage-vm-e2a9c16]
+permissions:
+  contents: read
+jobs:
+  storage:
+    if: github.repository == 'Limit-fly/CloudClean'
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      LAB_ENVIRONMENT: ${{ runner.environment }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/windows-qt
+      - name: Compile production storage code
+        id: build
+        shell: pwsh
+        run: |
+          . ./tests/ci/common.ps1
+          Build-LabProject storage tests/storage/storage.pro
+      - name: Inspect disposable machine
+        shell: pwsh
+        run: |
+          if ($env:LAB_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted VM only' }
+          Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version,ProductType
+          powercfg.exe /a
+          ./bin/storage_lab.exe read
+      - name: Recycle a unique file and verify empty
+        if: always() && steps.build.outcome == 'success'
+        run: ./bin/storage_lab.exe recycle
+      - name: Check hibernation support and restore original setting
+        if: always() && steps.build.outcome == 'success'
+        run: ./bin/storage_lab.exe sleep
+      - name: Verify protection and preserve newest point
+        if: always() && steps.build.outcome == 'success'
+        shell: powershell
+        run: |
+          if ($env:LAB_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted VM only' }
+          if ((Get-CimInstance Win32_OperatingSystem).ProductType -eq 1 -and !(Get-ComputerRestorePoint -ErrorAction Stop)) {
+            Checkpoint-Computer -Description 'CloudClean VM test A' -RestorePointType APPLICATION_INSTALL
+            Checkpoint-Computer -Description 'CloudClean VM test B' -RestorePointType APPLICATION_INSTALL
+            $points=@(Get-ComputerRestorePoint | Sort-Object CreationTime)
+            if ($points.Count -eq 2 -and $points[0].Description -eq 'CloudClean VM test A' -and $points[1].Description -eq 'CloudClean VM test B') {
+              $env:LAB_OLDEST="$($points[0].SequenceNumber)"
+            }
+          }
+          ./bin/storage_lab.exe restore
+      - name: Inspect and purge Windows Update Cleanup candidates
+        if: always() && steps.build.outcome == 'success'
+        run: ./bin/storage_lab.exe update
+      - name: Inspect and clean superseded components
+        if: always() && steps.build.outcome == 'success'
+        run: ./bin/storage_lab.exe components
+      - name: Independent DISM check on disposable runner
+        if: always() && steps.build.outcome == 'success'
+        shell: pwsh
+        run: |
+          if ($env:LAB_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted VM only' }
+          Dism.exe /English /Online /Cleanup-Image /AnalyzeComponentStore
+          if ($LASTEXITCODE) { throw "DISM analysis failed $LASTEXITCODE" }
+          Dism.exe /English /Online /Cleanup-Image /StartComponentCleanup /NoRestart
+          if ($LASTEXITCODE) { throw "DISM maintenance failed $LASTEXITCODE" }
+          Dism.exe /English /Online /Cleanup-Image /AnalyzeComponentStore
+      - name: Record final readings
+        if: always() && steps.build.outcome == 'success'
+        run: ./bin/storage_lab.exe read

@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+#include "core/StorageActions.h"
+
+namespace StorageSpace {
+using StorageActions::Action;
+
+// -1 表示系统没有提供可信数据。不能将未知显示为 0，也不能相加重叠的估算。
+struct Reading {
+    qint64 used=-1;
+    qint64 estimate=-1;
+    qint64 count=-1;
+    bool upperBound=false;
+    bool available=false;
+    QString detail;
+    quint32 oldest=0;
+    QString identity;
+};
+struct Outcome {
+    bool ok=false;
+    QString message;
+    Reading after;
+};
+bool elevated();
+bool privileged(Action action);
+Reading parseComponents(const QString &output);
+Reading inspect(Action action,const AppConfig &config);
+Outcome perform(Action action,const AppConfig &config,const Reading &expected);
+}

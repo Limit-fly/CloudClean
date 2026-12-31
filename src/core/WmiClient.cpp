@@ -157,7 +157,7 @@ bool WmiClient::isConnected() const
     return d->services != nullptr;
 }
 
-bool WmiClient::connect(QString *error)
+bool WmiClient::connect(QString *error, bool systemRestore)
 {
     if (d->services) {
         return true;
@@ -186,7 +186,7 @@ bool WmiClient::connect(QString *error)
         return false;
     }
 
-    BSTR ns = SysAllocString(L"ROOT\\CIMV2");
+    BSTR ns = SysAllocString(systemRestore ? L"ROOT\\DEFAULT" : L"ROOT\\CIMV2");
     IWbemServices *services = nullptr;
     hr = locator->ConnectServer(ns, nullptr, nullptr, nullptr, 0, nullptr, nullptr, &services);
     SysFreeString(ns);
@@ -256,6 +256,11 @@ QVector<QVariantMap> WmiClient::query(const QString &wql, QString *error)
         IWbemClassObject *object = nullptr;
         ULONG returned = 0;
         hr = enumerator->Next(static_cast<LONG>(WBEM_INFINITE), 1, &object, &returned);
+        if (FAILED(hr)) {
+            // 还原点清单不完整时不得把部分结果当作可删除列表。
+            if (error) *error=QStringLiteral("WMI 0x%1").arg(quint32(hr),8,16,QLatin1Char('0'));
+            rows.clear();
+        }
         if (FAILED(hr) || returned == 0 || !object) {
             break;
         }
@@ -307,7 +312,7 @@ struct WmiClient::Private {
 WmiClient::WmiClient() : d(new Private) {}
 WmiClient::~WmiClient() { delete d; }
 bool WmiClient::isConnected() const { return false; }
-bool WmiClient::connect(QString *error)
+bool WmiClient::connect(QString *error, bool)
 {
     if (error) {
         *error = QCoreApplication::translate("CloudClean", "WMI 仅在 Windows 平台可用");

@@ -20,7 +20,7 @@ public:
     WmiClient &operator=(const WmiClient &) = delete;
 
     /// 建立与 ROOT\CIMV2 的连接（失败时通过 error 返回原因）。
-    bool connect(QString *error = nullptr);
+    bool connect(QString *error = nullptr, bool systemRestore = false);
 
     /// 断开连接并释放 COM 资源；析构时会自动调用。
     void disconnect();

@@ -2,6 +2,9 @@
 # 所有路径都基于本文件所在目录（$$PWD），保证子目录工程中引用一致。
 
 QT += core network
+HEADERS += $$PWD/src/core/StorageSpace.h $$PWD/src/core/VolumeCleanup.h
+SOURCES += $$PWD/src/core/StorageSpace.cpp $$PWD/src/core/VolumeCleanup.cpp
+win32: LIBS += -lpowrprof
 SOURCES += $$PWD/src/core/StorageActions.cpp
 HEADERS += $$PWD/src/core/StorageActions.h
 HEADERS += $$PWD/src/core/ExtraCleanRules.h
