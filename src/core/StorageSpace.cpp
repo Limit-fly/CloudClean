@@ -207,6 +207,34 @@ Reading parseComponents(const QString &output)
     return r;
 }
 
+// DISM 可能成功返回，但包数和实际大小均未减少。保留原读数，不把维护成功等同于释放空间。
+Outcome compareComponents(const Reading &before,const Reading &after)
+{
+    Outcome out;
+    out.after=after;
+    if (before.used<0 || after.used<0 || before.count<0 || after.count<0) {
+        out.message=QCoreApplication::translate("CloudClean","无法核实组件清理结果，请稍后重新分析。");
+        return out;
+    }
+    if (after.used<before.used) {
+        out.ok=true;
+        out.message=QCoreApplication::translate("CloudClean","组件存储复测减少约 %1，剩余 %2 个候选包。")
+            .arg(Format::bytes(before.used-after.used)).arg(after.count);
+    } else if (after.count<before.count) {
+        out.ok=true;
+        out.message=QCoreApplication::translate("CloudClean","可回收组件包从 %1 个减至 %2 个，未测到占用下降。")
+            .arg(before.count).arg(after.count);
+    } else {
+        out.message=QCoreApplication::translate("CloudClean","DISM 已完成，本次未测到空间释放。仍有 %1 个候选包，建议系统更新或重启后再分析。").arg(after.count);
+        out.noMeasuredChange=true;
+        out.after.detail=out.message;
+        out.after.estimate=-1;
+        out.after.upperBound=false;
+        out.after.available=false;
+    }
+    return out;
+}
+
 Reading inspect(Action action,const AppConfig &config)
 {
     Reading r;
@@ -298,6 +326,7 @@ Outcome perform(Action action,const AppConfig &config,const Reading &expected)
     }
     if (rc) {out.message=failure(rc);out.after=inspect(action,config);return out;}
     out.after=inspect(action,config);
+    if (action==Action::Components) return compareComponents(expected,out.after);
     // 系统还原提供程序可能延迟更新，只重读，不重复提交删除命令。
     if (action==Action::Protection) {
         for (int i=0;i<4 && out.after.pointIds==expected.pointIds;++i) {
@@ -314,13 +343,11 @@ Outcome perform(Action action,const AppConfig &config,const Reading &expected)
         out.ok=after.count==expected.count-1 && after.pointIds==expected.pointIds.mid(1);
         break;
     case Action::Recycle:out.ok=after.count==0;break;
-    case Action::Components:out.ok=after.count>=0 && after.count<expected.count;break;
     default:out.ok=after.used>=0 && after.used<expected.used;break;
     }
     if (!out.ok) out.message=QCoreApplication::translate("CloudClean","已执行，尚未验证清理效果。请稍后刷新，部分操作需重启。");
     else if (action==Action::SleepOn) out.message=QCoreApplication::translate("CloudClean","已启用休眠，休眠文件占用 %1。").arg(Format::bytes(after.used));
     else if (action==Action::Protection) out.message=QCoreApplication::translate("CloudClean","已移除最早的还原点，剩余 %1 个。").arg(after.count);
-    else if (action==Action::Components) out.message=QCoreApplication::translate("CloudClean","可回收组件包从 %1 个减至 %2 个。").arg(expected.count).arg(after.count);
     else out.message=QCoreApplication::translate("CloudClean","复测占用减少 %1。").arg(Format::bytes(qMax<qint64>(0,expected.used-after.used)));
 #endif
     return out;

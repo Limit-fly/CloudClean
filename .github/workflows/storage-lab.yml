@@ -104,7 +104,7 @@ jobs:
         if: always() && steps.build.outcome == 'success'
         run: ./bin/storage_lab.exe delivery
       - name: Inspect and clean superseded components
-        if: always() && steps.build.outcome == 'success' && matrix.os == 'windows-2022'
+        if: always() && steps.build.outcome == 'success'
         run: ./bin/storage_lab.exe components
       - name: Independent DISM check on disposable runner
         if: always() && steps.build.outcome == 'success' && matrix.os == 'windows-2022'

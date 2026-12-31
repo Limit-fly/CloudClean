@@ -4,6 +4,22 @@
   <context>
     <name>CloudClean</name>
     <message>
+      <source>无法核实组件清理结果，请稍后重新分析。</source>
+      <translation>Component cleanup could not be verified. Analyze again later.</translation>
+    </message>
+    <message>
+      <source>组件存储复测减少约 %1，剩余 %2 个候选包。</source>
+      <translation>Measured component storage decreased by about %1. %2 candidate packages remain.</translation>
+    </message>
+    <message>
+      <source>可回收组件包从 %1 个减至 %2 个，未测到占用下降。</source>
+      <translation>Reclaimable packages fell from %1 to %2. No measurable decrease in size.</translation>
+    </message>
+    <message>
+      <source>DISM 已完成，本次未测到空间释放。仍有 %1 个候选包，建议系统更新或重启后再分析。</source>
+      <translation>DISM finished with no measurable savings. %1 candidate packages remain. Analyze again after an update or restart.</translation>
+    </message>
+    <message>
       <source>上限为系统卷共享区总占用，可能不释放空间。</source>
       <translation>Bound is total shared usage. Actual savings may be zero.</translation>
     </message>

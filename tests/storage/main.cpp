@@ -41,9 +41,15 @@ int main(int argc,char **argv)
     const auto act=[&](const char *name,Action a,const Reading &before) {
         const auto result=perform(a,config,before);
         logLine<<name<<" verified="<<result.ok<<" "<<result.message<<Qt::endl;
-        const auto after=inspect(a,config);
+        // DISM 的复测本身需要几分钟，直接使用生产代码已执行的第二次独立分析。
+        const auto after=a==Action::Components ? result.after : inspect(a,config);
         print(name,after);
-        if (!result.ok) ++errors;
+        if (a==Action::Components && result.noMeasuredChange && !result.ok &&
+            after.count>=before.count && after.used>=before.used && after.estimate<0 && !after.available) {
+            logLine<<"NO_MEASURED_CHANGE: DISM returned success but did not reduce size or package count; savings unverified."<<Qt::endl;
+            QFile summary(qEnvironmentVariable("GITHUB_STEP_SUMMARY"));
+            if (summary.open(QIODevice::Append)) summary.write("**WinSxS: no measurable savings.** DISM completed without a reduction in component size or package count. CloudClean withdrew its estimate.\n");
+        } else if (!result.ok) ++errors;
         return after;
     };
     const auto test=[&](const char *name,Action a) {

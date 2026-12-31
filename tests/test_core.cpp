@@ -584,6 +584,18 @@ static void testCleanupProfiles(const QString &tempRoot)
     check(report.used==8448LL*1024*1024 && report.estimate==512LL*1024*1024 && report.upperBound
         && report.available,"只认 DISM 实际组件大小，非共享部分标注为上限");
     const auto zero=StorageSpace::parseComponents(sample.chopped(1)+"0");
+    // Windows 11 ARM 虚拟机中 DISM 返回成功，独立复查仍为 12.95 GB 和 2 个候选包。
+    const auto observed=StorageSpace::parseComponents(
+        "Actual Size of Component Store : 12.95 GB\nBackups and Disabled Features : 3.74 GB\n"
+        "Cache and Temporary Data : 0 bytes\nNumber of Reclaimable Packages : 2");
+    const auto unchanged=StorageSpace::compareComponents(observed,observed);
+    check(!unchanged.ok && unchanged.noMeasuredChange && unchanged.after.used==observed.used && unchanged.after.count==2 &&
+          !unchanged.after.available && unchanged.after.estimate<0 && unchanged.message.contains("未测到"),
+          "DISM 成功但无可测变化时不报释放、不沿用旧上限");
+    auto reduced=observed;
+    reduced.used-=1024*1024;
+    check(StorageSpace::compareComponents(observed,reduced).ok &&
+          !StorageSpace::compareComponents(observed,{}).ok,"组件占用下降与无法复测分开处理");
     check(!zero.available && zero.estimate==0 && !StorageSpace::parseComponents("unavailable").available,
         "无可回收包或分析失败时不开放操作");
     bool blocked=true;

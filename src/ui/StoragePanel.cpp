@@ -179,7 +179,7 @@ void StoragePanel::render(int index,const StorageSpace::Reading &reading)
     auto &row=m_rows[index];
     row.reading=reading;
     row.used->setText(reading.used<0 ? QStringLiteral("—") : Format::bytes(reading.used));
-    row.estimate->setText(reading.estimate<0 ? (reading.available ? QCoreApplication::translate("CloudClean","无法估算") : QStringLiteral("—"))
+    row.estimate->setText(reading.estimate<0 ? (reading.available || reading.count>0 ? QCoreApplication::translate("CloudClean","无法估算") : QStringLiteral("—"))
         : (reading.upperBound ? QStringLiteral("≤ ") : QString())+Format::bytes(reading.estimate));
     row.note->setText(reading.detail);
     if (row.action==Action::SleepOff) {

@@ -19,12 +19,14 @@ struct Reading {
 };
 struct Outcome {
     bool ok=false;
+    bool noMeasuredChange=false;
     QString message;
     Reading after;
 };
 bool elevated();
 bool privileged(Action action);
 Reading parseComponents(const QString &output);
+Outcome compareComponents(const Reading &before,const Reading &after);
 Reading inspect(Action action,const AppConfig &config);
 Outcome perform(Action action,const AppConfig &config,const Reading &expected);
 }
