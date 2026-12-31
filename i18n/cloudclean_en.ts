@@ -4,6 +4,258 @@
   <context>
     <name>CloudClean</name>
     <message>
+      <source>上限为系统卷共享区总占用，可能不释放空间。</source>
+      <translation>Bound is total shared usage. Actual savings may be zero.</translation>
+    </message>
+    <message>
+      <source>等待分析</source>
+      <translation>Waiting for analysis</translation>
+    </message>
+    <message>
+      <source>正在分析…</source>
+      <translation>Analyzing…</translation>
+    </message>
+    <message>
+      <source>查看分析进度</source>
+      <translation>View progress</translation>
+    </message>
+    <message>
+      <source>不支持休眠</source>
+      <translation>Unavailable</translation>
+    </message>
+    <message>
+      <source>仅统计记录数据，注册表文件通常不会缩小。</source>
+      <translation>Value data only. The registry file usually does not shrink.</translation>
+    </message>
+    <message>
+      <source>内容已变化，请刷新后重新确认。</source>
+      <translation>Contents changed. Refresh and confirm again.</translation>
+    </message>
+    <message>
+      <source>请先在系统空间管理中分析并核对项目。</source>
+      <translation>Analyze and review the item in System storage first.</translation>
+    </message>
+    <message>
+      <source>系统不支持或无法读取</source>
+      <translation>Unsupported or unavailable</translation>
+    </message>
+    <message>
+      <source>系统操作失败，错误码 0x%1。</source>
+      <translation>System operation failed with code 0x%1.</translation>
+    </message>
+    <message>
+      <source>休眠文件已分配，可能仅供快速启动使用。</source>
+      <translation>Hibernation file allocated. It may serve Fast Startup only.</translation>
+    </message>
+    <message>
+      <source>休眠已关闭</source>
+      <translation>Hibernation off</translation>
+    </message>
+    <message>
+      <source>此设备不支持休眠</source>
+      <translation>Hibernation is unavailable on this device</translation>
+    </message>
+    <message>
+      <source>当前用户 · %1 盘 · %2 项</source>
+      <translation>Current user · %1 drive · %2 items</translation>
+    </message>
+    <message>
+      <source>系统卷共享快照空间 · %1 个还原点，保留最新一个</source>
+      <translation>Shared system volume snapshots · %1 points, keep newest</translation>
+    </message>
+    <message>
+      <source>共 %1 个，仅删除最早的 #%2。系统卷快照共享空间，无法拆分单点大小。</source>
+      <translation>%1 points. Remove only oldest #%2. System volume snapshots share storage.</translation>
+    </message>
+    <message>
+      <source>%1 个可回收包。上限含禁用功能及缓存，可能与更新清理重叠。</source>
+      <translation>%1 reclaimable packages. Upper bound includes disabled features and cache, overlapping update cleanup.</translation>
+    </message>
+    <message>
+      <source>需要管理员分析</source>
+      <translation>Administrator access required</translation>
+    </message>
+    <message>
+      <source>仅统计 Windows 认定可清理的文件。</source>
+      <translation>Only files eligible for cleanup according to Windows.</translation>
+    </message>
+    <message>
+      <source>已执行，尚未验证清理效果。请稍后刷新，部分操作需重启。</source>
+      <translation>Command completed. Change not verified yet. Refresh later or after restarting Windows.</translation>
+    </message>
+    <message>
+      <source>已启用休眠，休眠文件占用 %1。</source>
+      <translation>Hibernation enabled. File size %1.</translation>
+    </message>
+    <message>
+      <source>已移除最早的还原点，剩余 %1 个。</source>
+      <translation>Oldest restore point removed. %1 remain.</translation>
+    </message>
+    <message>
+      <source>可回收组件包从 %1 个减至 %2 个。</source>
+      <translation>Reclaimable packages reduced from %1 to %2.</translation>
+    </message>
+    <message>
+      <source>复测占用减少 %1。</source>
+      <translation>Measured usage decreased by %1.</translation>
+    </message>
+    <message>
+      <source>管理员分析</source>
+      <translation>Analyze as admin</translation>
+    </message>
+    <message>
+      <source>刷新占用</source>
+      <translation>Refresh usage</translation>
+    </message>
+    <message>
+      <source>返回垃圾清理</source>
+      <translation>Back to cleanup</translation>
+    </message>
+    <message>
+      <source>关闭窗口</source>
+      <translation>Close window</translation>
+    </message>
+    <message>
+      <source>按项目单独管理，数据可能重叠，请勿相加。≤ 表示估算上限，实际释放量可能更少。</source>
+      <translation>Manage each item separately. Figures can overlap. ≤ marks an upper bound, actual savings may be lower.</translation>
+    </message>
+    <message>
+      <source>管理项目</source>
+      <translation>Storage item</translation>
+    </message>
+    <message>
+      <source>当前占用</source>
+      <translation>Used</translation>
+    </message>
+    <message>
+      <source>预计可释放</source>
+      <translation>Est. savings</translation>
+    </message>
+    <message>
+      <source>操作</source>
+      <translation>Action</translation>
+    </message>
+    <message>
+      <source>清理此项</source>
+      <translation>Clean</translation>
+    </message>
+    <message>
+      <source>Windows 更新清理</source>
+      <translation>Windows Update Cleanup</translation>
+    </message>
+    <message>
+      <source>仅清理 Windows 判定可移除的旧更新，部分更新可能无法再卸载。</source>
+      <translation>Remove obsolete updates selected by Windows. Some updates may no longer be removable.</translation>
+    </message>
+    <message>
+      <source>传递优化缓存</source>
+      <translation>Delivery Optimization</translation>
+    </message>
+    <message>
+      <source>移除传递优化缓存后，Windows 可能需要重新下载内容。</source>
+      <translation>Windows may need to download this content again.</translation>
+    </message>
+    <message>
+      <source>旧系统文件 · Windows.old</source>
+      <translation>Previous Windows installation</translation>
+    </message>
+    <message>
+      <source>将丢失旧系统回退能力，旧用户目录中的个人文件也可能丢失。请先备份。</source>
+      <translation>You will lose the option to roll back and may lose personal files from old profiles. Back up first.</translation>
+    </message>
+    <message>
+      <source>WinSxS 组件存储</source>
+      <translation>WinSxS component store</translation>
+    </message>
+    <message>
+      <source>仅清理已被替代的组件版本，不重置组件基线。请勿中断或关闭计算机。</source>
+      <translation>Remove superseded components without resetting the base. Keep your computer on until the operation finishes.</translation>
+    </message>
+    <message>
+      <source>系统休眠文件</source>
+      <translation>Hibernation file</translation>
+    </message>
+    <message>
+      <source>关闭休眠将影响快速启动和混合睡眠。请保存工作，以免睡眠期间断电导致数据丢失。</source>
+      <translation>Disabling hibernation affects Fast Startup and hybrid sleep. Save your work to prevent data loss during power outages.</translation>
+    </message>
+    <message>
+      <source>系统还原点</source>
+      <translation>System restore points</translation>
+    </message>
+    <message>
+      <source>移除最早一个</source>
+      <translation>Remove oldest</translation>
+    </message>
+    <message>
+      <source>仅移除上面列出的最早还原点，无法再恢复到该状态。始终保留最新还原点。</source>
+      <translation>Only the oldest listed restore point is removed. That state cannot be restored. The newest point is kept.</translation>
+    </message>
+    <message>
+      <source>系统盘回收站</source>
+      <translation>System drive Recycle Bin</translation>
+    </message>
+    <message>
+      <source>清空回收站</source>
+      <translation>Empty bin</translation>
+    </message>
+    <message>
+      <source>将永久删除当前用户在系统盘回收站中的所有项目，无法撤销。</source>
+      <translation>Permanently remove all items in your system drive Recycle Bin. This cannot be undone.</translation>
+    </message>
+    <message>
+      <source>仅清除当前用户的对应历史记录，保留原文件。注册表备份可能含隐私信息。</source>
+      <translation>Only the selected history for this user is cleared. Files are preserved. Registry backups may contain private information.</translation>
+    </message>
+    <message>
+      <source>运行记录</source>
+      <translation>Run history</translation>
+    </message>
+    <message>
+      <source>资源管理器搜索记录</source>
+      <translation>Explorer search history</translation>
+    </message>
+    <message>
+      <source>无法估算</source>
+      <translation>Unknown</translation>
+    </message>
+    <message>
+      <source>重新分配休眠文件，将占用系统盘空间。</source>
+      <translation>Reallocate the hibernation file on the system drive.</translation>
+    </message>
+    <message>
+      <source>分析完成。请核对项目后单独操作。</source>
+      <translation>Analysis complete. Review an item before performing an action.</translation>
+    </message>
+    <message>
+      <source>正在分析 %1…</source>
+      <translation>Analyzing %1…</translation>
+    </message>
+    <message>
+      <source>当前占用 %1 · 预计可释放 %2</source>
+      <translation>Used %1 · Estimated savings %2</translation>
+    </message>
+    <message>
+      <source>正在执行并复测 %1，请勿中断…</source>
+      <translation>Applying and checking %1. Please do not interrupt…</translation>
+    </message>
+    <message>
+      <source>正在刷新关联项…</source>
+      <translation>Refreshing related items…</translation>
+    </message>
+    <message>
+      <source>未获得管理员授权，未执行操作。</source>
+      <translation>Administrator access was not granted. No action taken.</translation>
+    </message>
+    <message>
+      <source>更新、组件、休眠、还原点、回收站和隐私记录</source>
+      <translation>Updates, components, hibernation, restore points, Recycle Bin and history</translation>
+    </message>
+    <message>
+      <source>分析与管理</source>
+      <translation>Analyze storage</translation>
+    </message>
+    <message>
       <source>网页、代码和图形缓存，保留登录信息</source>
       <translation>Web, code and GPU caches. Sign-ins are preserved.</translation>
     </message>

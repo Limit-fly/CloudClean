@@ -79,7 +79,13 @@ bool CleanPage::isBusy() const
 
 void CleanPage::buildUi()
 {
-    auto *root = new QVBoxLayout(this);
+    auto *pages=new QStackedWidget(this);
+    auto *wrapper=new QVBoxLayout(this);
+    wrapper->setContentsMargins(0,0,0,0);
+    wrapper->addWidget(pages);
+    auto *files=new QWidget;
+    pages->addWidget(files);
+    auto *root = new QVBoxLayout(files);
     root->setContentsMargins(32, 24, 32, 14);
     root->setSpacing(14);
 
@@ -223,11 +229,40 @@ void CleanPage::buildUi()
     cardLayout->addWidget(m_stack);
     root->addWidget(treeCard, 1);
 
-    m_storage = new StoragePanel(m_config,this);
-    root->addWidget(m_storage);
+    auto *storageCard=new QFrame;
+    storageCard->setObjectName("storageCard");
+    Theme::set(storageCard,"QFrame#storageCard { background:#FFFFFF; border:1px solid #ECECEF; border-radius:14px; }");
+    auto *bar=new QHBoxLayout(storageCard);
+    bar->setContentsMargins(16,10,16,10);
+    auto *drive=new QLabel;
+    Theme::labelIcon(drive,"disk",22,Theme::kPrimary);
+    bar->addWidget(drive);
+    auto *section=new QLabel(QCoreApplication::translate("CloudClean","系统空间管理"));
+    Theme::set(section,"font-weight:700; color:#1F1F1F; font-size:15px;");
+    bar->addWidget(section);
+    auto *intro=new QLabel(QCoreApplication::translate("CloudClean","更新、组件、休眠、还原点、回收站和隐私记录"));
+    intro->setWordWrap(true);
+    Theme::set(intro,"color:#66666A; font-size:12px;");
+    bar->addWidget(intro,1);
+    m_openStorage=new QPushButton(QCoreApplication::translate("CloudClean","分析与管理"));
+    m_openStorage->setObjectName("themeToggle");
+    m_openStorage->setCursor(Qt::PointingHandCursor);
+    bar->addWidget(m_openStorage);
+    root->addWidget(storageCard);
+    m_storage = new StoragePanel(m_config,pages);
+    pages->addWidget(m_storage);
+    connect(m_openStorage,&QPushButton::clicked,this,[this,pages]{
+        pages->setCurrentWidget(m_storage);
+        m_storage->refresh();
+    });
+    connect(m_storage,&StoragePanel::back,this,[pages,files]{pages->setCurrentWidget(files);});
     connect(m_storage,&StoragePanel::activityChanged,this,[this](bool busy) {
+        if (m_maintenance==busy) return;
         m_maintenance=busy;
-        setEnabled(!busy);
+        m_rescanButton->setEnabled(!busy);
+        if (auto *start=m_stack->widget(4)->findChild<QPushButton *>()) start->setEnabled(!busy);
+        updateSummary();
+        m_openStorage->setText(busy ? QCoreApplication::translate("CloudClean","查看分析进度") : QCoreApplication::translate("CloudClean","分析与管理"));
         emit busyChanged(isBusy());
     });
     // ---------------- 底部安全提示 ----------------
@@ -445,7 +480,7 @@ void CleanPage::setMode(Mode mode)
     m_rescanButton->setVisible(mode != Mode::Idle);
     const bool scanning = (mode == Mode::Scanning);
     m_rescanButton->setEnabled(!scanning && mode != Mode::Cleaning);
-    m_storage->setEnabled(!scanning && mode != Mode::Cleaning);
+    m_openStorage->setEnabled(!scanning && mode != Mode::Cleaning);
     m_rescanButton->setText(scanning ? QCoreApplication::translate("CloudClean", "  扫描中…") : QCoreApplication::translate("CloudClean", "  重新扫描"));
     updateSummary();
     updateExpandButton();
@@ -1038,7 +1073,7 @@ void CleanPage::updateSummary()
     m_cleanButton->setText(ready && checkedFiles > 0
                                ? QCoreApplication::translate("CloudClean", "  一键清理 (%1)").arg(Format::bytes(checkedBytes))
                                : QCoreApplication::translate("CloudClean", "  一键清理"));
-    m_cleanButton->setEnabled(ready && checkedFiles > 0);
+    m_cleanButton->setEnabled(!m_maintenance && ready && checkedFiles > 0);
     m_selectAllButton->setEnabled(ready && !m_result.isEmpty());
     m_selectNoneButton->setEnabled(ready && checkedFiles > 0);
 }

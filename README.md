@@ -11,6 +11,23 @@ Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理
 
 [Code signing policy · 签名策略与配置](docs/code-signing.md) · [GitHub 签名与发布流程](https://github.com/Limit-fly/CloudClean/actions/workflows/signed-release.yml)。v1.12.0 及此前版本未签名，正式签名需获得 SignPath Foundation 批准。默认运行仅在隔离环境中演练。
 
+## 系统空间管理 · 开发版
+
+在「垃圾清理 → 系统空间管理 → 分析与管理」中按需分析。当前占用、预计可释放空间、操作按钮和复测结果都在云净内。系统维护需要管理员权限，普通权限下点击「管理员分析」打开云净的独立管理视图。UAC 授权只启动视图，不授权删除。后果提示和执行合并为一次确认。
+
+| 项目 | 读数和操作范围 |
+| --- | --- |
+| Windows 更新、传递优化、Windows.old | 只列出 Windows 内置处理器报告的候选占用。逐项执行，旧系统文件移除后不能回退 |
+| WinSxS | DISM 实际组件大小。可回收包为零时预计释放为零。其他情况下仅显示非共享部分的估算上限，可能与更新重叠。无 ResetBase |
+| 休眠 | 按系统盘休眠文件计量。启用会占用空间，关闭会影响混合睡眠和快速启动 |
+| 还原点 | 系统卷共享快照占用只作上限，删除单个点可能不释放空间。只移除最早的一个，保留最新的还原点并复核剩余序号。不会批量删除卷影副本 |
+| 回收站 | 限当前用户的系统盘。清空前复核数量和大小，清空后重新查询 |
+| 运行记录及资源管理器搜索记录 | 按注册表值数据统计。备份后清理，预计释放量按零计算 |
+
+「—」表示缺少可信读数。不要把各行数字相加。操作后显示复测变化，磁盘可用空间还受系统其他活动影响。
+
+**Development build** · Open **Disk cleanup → Analyze storage**. The view reports usage and estimated savings per item. Only eligible Windows cleanup files are counted. Component cleanup may overlap with update cleanup. Shared snapshot usage cannot predict savings per restore point. CloudClean keeps the newest point and limits Recycle Bin cleanup to the current user's system drive. Each action requires one in-app confirmation. UAC opens CloudClean's administrator view without performing cleanup.
+
 ## v1.12.0 八类清理与系统空间管理
 
 清理页覆盖系统临时文件、用户临时文件、浏览器缓存、隐私痕迹、软件缓存、系统深度清理、开发环境缓存和系统空间管理。扫描结果只显示有匹配文件的分类，系统空间管理始终使用独立卡片。

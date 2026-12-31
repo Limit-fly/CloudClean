@@ -195,6 +195,7 @@ bool WmiClient::connect(QString *error, bool systemRestore)
         if (error) {
             *error = QCoreApplication::translate("CloudClean", "连接 WMI 命名空间 ROOT\\CIMV2 失败（0x%1）")
                          .arg(static_cast<quint32>(hr), 8, 16, QLatin1Char('0'));
+            if (systemRestore) error->replace("CIMV2","DEFAULT");
         }
         return false;
     }

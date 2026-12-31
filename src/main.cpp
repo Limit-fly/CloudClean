@@ -20,6 +20,9 @@
 #include <QFont>
 #include <QIcon>
 #include "ui/widgets/ControlStyle.h"
+#include "ui/StoragePanel.h"
+#include <QTranslator>
+#include <QSettings>
 
 int main(int argc, char *argv[])
 {
@@ -47,6 +50,24 @@ int main(int argc, char *argv[])
     qRegisterMetaType<HardwareInfo>("HardwareInfo");
 
     const AppConfig config = AppConfig::fromCommandLine(QCoreApplication::arguments());
+    // 提权入口只展示空间管理 UI，不接受执行命令、目标目录或清理项目。
+    if (app.arguments().size()==2 && app.arguments().at(1)=="--storage-view") {
+        if (!StorageSpace::elevated() || config.sandbox) return 1;
+        QSettings prefs(config.appDataDir+"/settings.ini",QSettings::IniFormat);
+        Theme::load(prefs.fileName());
+        QTranslator translator;
+        if (prefs.value("language")=="en" && translator.load(":/i18n/cloudclean_en.qm"))
+            app.installTranslator(&translator);
+        StoragePanel panel(config);
+        panel.setWindowTitle("CloudClean · "+QCoreApplication::translate("CloudClean","系统空间管理"));
+        Theme::attach(&panel);
+        panel.resize(940,720);
+        panel.setMinimumSize(760,520);
+        QObject::connect(&panel,&StoragePanel::back,&panel,&QWidget::close);
+        panel.show();
+        panel.refresh();
+        return app.exec();
+    }
     MainWindow window(config);
     window.show();
     if (UpdateJob::afterUpdate()) {

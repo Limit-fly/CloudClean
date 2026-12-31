@@ -34,6 +34,7 @@
 #include <QNetworkProxy>
 #include "core/CleanEngine.h"
 #include "core/StorageActions.h"
+#include "core/StorageSpace.h"
 #include "core/LargeFiles.h"
 #include "core/Uninstaller.h"
 #include "core/AppResidue.h"
@@ -575,6 +576,20 @@ static void testCleanupProfiles(const QString &tempRoot)
     check(StorageActions::execute(StorageActions::Action::Components,config).contains("沙盒")
           && StorageActions::execute(StorageActions::Action::RunHistory,config).contains("沙盒"),
           "沙盒阻断系统组件维护和真实历史操作");
+    using A=StorageActions::Action;
+    const auto sample=QStringLiteral("Windows Explorer Reported Size of Component Store : 16.00 GB\n"
+        "Actual Size of Component Store : 8,25 GB\nBackups and Disabled Features : 500 MB\n"
+        "Cache and Temporary Data : 12 MB\nNumber of Reclaimable Packages : 3");
+    auto report=StorageSpace::parseComponents(sample);
+    check(report.used==8448LL*1024*1024 && report.estimate==512LL*1024*1024 && report.upperBound
+        && report.available,"只认 DISM 实际组件大小，非共享部分标注为上限");
+    const auto zero=StorageSpace::parseComponents(sample.chopped(1)+"0");
+    check(!zero.available && zero.estimate==0 && !StorageSpace::parseComponents("unavailable").available,
+        "无可回收包或分析失败时不开放操作");
+    bool blocked=true;
+    for (auto a:{A::Components,A::Recycle,A::Protection,A::Disk,A::Delivery,A::Storage,A::SleepOn,A::SleepOff,A::RunHistory,A::SearchHistory})
+        blocked &= !StorageSpace::inspect(a,config).available && !StorageSpace::perform(a,config,report).ok;
+    check(blocked,"沙盒拒绝全部维护操作和真实读数");
 #ifdef Q_OS_WIN
     // 真正的快捷方式指向沙盒内的文档。修改 .lnk 自身的时间，不能修改目标。
     const auto original=r+"/Microsoft/Windows/Recent/Original.docx";
@@ -623,7 +638,13 @@ static void testPrivateHistory(const QString &tempRoot)
             entries.append(e);
         }
     }
-    StorageActions::execute(StorageActions::Action::RunHistory,config);
+    using A=StorageActions::Action;
+    const auto first=StorageSpace::inspect(A::RunHistory,config);
+    check(first.count==2 && first.used>0 && first.estimate==0,"隐私记录按有效载荷计量，不承诺注册表文件缩小");
+    regSetString(run,"a","other command");
+    check(!StorageSpace::perform(A::RunHistory,config,first).ok && regValueExists(run,"a"),"拒绝清理确认后已变化的历史记录");
+    regSetString(run,"a","test command");
+    check(StorageSpace::perform(A::RunHistory,config,first).ok,"操作后重新测量历史记录");
     check(!regValueExists(run,"a") && !regValueExists(run,"MRUList") && regValueExists(run,"keep")
         && regValueExists(search,"0"),"运行记录清理保留无关值和搜索记录");
     StorageActions::execute(StorageActions::Action::SearchHistory,config);

@@ -35,7 +35,11 @@ jobs:
         run: |
           if ($env:LAB_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted VM only' }
           Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version,ProductType
-          powercfg.exe /a
+          $states=powercfg.exe /a
+          $states
+          if ($LASTEXITCODE -and "$states" -notmatch 'does not support hibernation') { throw "powercfg /a failed: $LASTEXITCODE" }
+          # Server guests without any sleep states return 1. The next step independently tests /hibernate on.
+          exit 0
       - name: Recycle a unique file and verify empty
         if: always() && steps.build.outcome == 'success'
         run: ./bin/storage_lab.exe recycle
@@ -64,17 +68,18 @@ jobs:
           if ((Get-CimInstance Win32_OperatingSystem).ProductType -eq 1) {
             $key='HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore'
             $prop='SystemRestorePointCreationFrequency'
-            $prior=Get-ItemPropertyValue -LiteralPath $key -Name $prop -ErrorAction SilentlyContinue
+            $prior=(Get-Item -LiteralPath $key).GetValue($prop,$null)
             $modified=$false
             try {
               Enable-ComputerRestore -Drive 'C:\' -ErrorAction Stop
-              if (!(Get-ComputerRestorePoint -ErrorAction Stop)) {
+              if (!(Get-CimInstance -Namespace root/default -ClassName SystemRestore -ErrorAction Stop)) {
                 New-ItemProperty -LiteralPath $key -Name $prop -PropertyType DWord -Value 0 -Force | Out-Null
                 $modified=$true
                 Checkpoint-Computer -Description 'CloudClean VM test A' -RestorePointType APPLICATION_INSTALL
                 Start-Sleep -Seconds 3
                 Checkpoint-Computer -Description 'CloudClean VM test B' -RestorePointType APPLICATION_INSTALL
-                $points=@(Get-ComputerRestorePoint | Sort-Object CreationTime)
+                $points=@(Get-CimInstance -Namespace root/default -ClassName SystemRestore | Sort-Object CreationTime)
+                "Created test points: $($points.Count)"
                 if ($points.Count -eq 2 -and $points[0].Description -eq 'CloudClean VM test A' -and $points[1].Description -eq 'CloudClean VM test B') {
                   $env:LAB_OLDEST="$($points[0].SequenceNumber)"
                 }
@@ -88,8 +93,9 @@ jobs:
           ./bin/storage_lab.exe restore
           $result=$LASTEXITCODE
           if ($env:LAB_OLDEST) {
-            Get-ComputerRestorePoint | Format-Table SequenceNumber,Description,CreationTime
-            if (@(Get-ComputerRestorePoint).Count -ne 1 -or (Get-ComputerRestorePoint).Description -ne 'CloudClean VM test B') {
+            $remaining=@(Get-CimInstance -Namespace root/default -ClassName SystemRestore)
+            $remaining | Format-Table SequenceNumber,Description,CreationTime
+            if ($remaining.Count -ne 1 -or $remaining[0].Description -ne 'CloudClean VM test B') {
               throw 'The test point was not removed or the newest point changed.'
             }
           }

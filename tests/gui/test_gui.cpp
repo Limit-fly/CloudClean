@@ -330,9 +330,29 @@ static void testCleanupWarnings(CleanPage *page,const QString &settings)
     const auto prompt=[&]{return CleanupDialogs::confirmAction(page,settings,"模拟操作","后果示例");};
     check(page->findChild<QFrame *>("storageCard") && findButtonByPrefix(page,"选择推荐项")
         && findButtonByPrefix(page,"清理范围"),"系统空间卡片与推荐选择分离");
+    auto *open=findButtonByPrefix(page,"分析与管理");
+    auto *back=findButtonByPrefix(page,"返回垃圾清理");
+    auto *view=page->findChild<QFrame *>("storageView");
+    auto *rows=page->findChild<QFrame *>("storageRows");
+    if (open && back) {
+        open->click();
+        back->click();
+        check(open->isVisible() && page->isBusy(),"空间只读分析可在后台继续，支持立即返回");
+        open->click();
+    }
+    check(view && view->isVisible() && back && rows && waitFor([&]{return !page->isBusy();},5000)
+        && !QApplication::activeModalWidget(),"在清理页内异步分析，不跳转或弹出系统窗口");
+    if (rows) {
+        const auto actions=rows->findChildren<QPushButton *>();
+        check(actions.size()==9 && std::all_of(actions.begin(),actions.end(),[](auto *b){return !b->isEnabled();}),
+            "沙盒禁止全部九个系统操作");
+        if (qEnvironmentVariableIsSet("CLOUDCLEAN_CONTROL_PREVIEW")) page->window()->grab().save("build/storage-view.png");
+    }
+    if (back) back->click();
+    check(open && open->isVisible() && !page->isBusy(),"返回后保留原有文件清理视图");
     check(!prompt() && enabled() && warnings==1 && finals==0 && impactShown,"取消敏感操作不会关闭提示");
-    check(!prompt() && !enabled() && finals==1 && warnings==2,"关闭后果提醒仍需最终确认");
-    check(!prompt() && finals==2 && warnings==2,"下次操作只省略额外提示");
+    check(prompt() && !enabled() && finals==0 && warnings==2,"后果说明和执行合并为一次确认");
+    check(!prompt() && finals==1 && warnings==2,"关闭后果说明后仍仅确认一次");
     CleanupDialogs::showScope(page,settings);
     check(enabled(),"可从清理范围恢复敏感项后果提示");
     CleanScanResult mixed;
@@ -351,7 +371,7 @@ static void testCleanupWarnings(CleanPage *page,const QString &settings)
     target.risk=CleanRisk::Recommended;
     category.targets.append(target);
     mixed.categories.append(category);
-    check(!CleanupDialogs::confirmFiles(page,settings,mixed,"模拟勾选") && finals==3 && warnings==3
+    check(CleanupDialogs::confirmFiles(page,settings,mixed,"模拟勾选") && finals==1 && warnings==3
         && lastWarning.contains("深度清理") && lastWarning.contains("崩溃日志") && lastWarning.contains("失去历史诊断资料")
         && !lastWarning.contains("普通缓存") && !lastWarning.contains("隐藏记录"),"后果提示只列出已选且符合筛选的敏感项");
     CleanupDialogs::showScope(page,settings);
@@ -2137,7 +2157,7 @@ int main(int argc, char *argv[])
         QTest::qWait(100);
         auto *englishPage = window.findChild<CleanPage *>();
         check(findButtonByPrefix(englishPage,"Select recommended") && findButtonByPrefix(englishPage,"Cleanup scope")
-            && findButtonByPrefix(englishPage,"Windows cleanup") && CleanRules::riskName(CleanRisk::Recommended)=="Recommended",
+            && findButtonByPrefix(englishPage,"Analyze storage") && CleanRules::riskName(CleanRisk::Recommended)=="Recommended",
             "清理风险、范围与系统操作英文切换");
         auto *manual = findButtonByPrefix(englishPage,"Start scan");
         auto *englishApps = window.findChild<UninstallPage *>();

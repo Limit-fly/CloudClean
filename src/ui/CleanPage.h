@@ -106,6 +106,7 @@ private:
 
     AppConfig m_config;
     StoragePanel *m_storage = nullptr;
+    QPushButton *m_openStorage = nullptr;
     bool m_maintenance = false;
     CleanScanResult m_result;
     Mode m_mode = Mode::Idle;
