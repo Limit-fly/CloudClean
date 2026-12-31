@@ -9,9 +9,12 @@ jobs:
     if: github.repository == 'Limit-fly/CloudClean'
     runs-on: windows-2022
     timeout-minutes: 40
-    env:
-      LAB_ENVIRONMENT: ${{ runner.environment }}
     steps:
+      - name: Require an ephemeral hosted VM
+        shell: pwsh
+        run: |
+          if ('${{ runner.environment }}' -ne 'github-hosted') { throw 'Hosted VM only' }
+          'LAB_ENVIRONMENT=github-hosted' >> $env:GITHUB_ENV
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
