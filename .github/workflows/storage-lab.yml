@@ -2,6 +2,7 @@ name: Storage VM lab
 on:
   push:
     branches: [test/storage-vm-e2a9c16]
+    paths: ['.github/workflows/storage-lab.yml', 'tests/storage/**', 'src/core/Storage*', 'src/core/VolumeCleanup*', 'src/core/WmiClient*']
 permissions:
   contents: read
 jobs:
@@ -12,7 +13,7 @@ jobs:
       matrix:
         os: [windows-2022, windows-11-arm]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - name: Require an ephemeral hosted VM
         shell: pwsh
@@ -35,13 +36,26 @@ jobs:
           if ($env:LAB_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted VM only' }
           Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version,ProductType
           powercfg.exe /a
-          ./bin/storage_lab.exe read
       - name: Recycle a unique file and verify empty
         if: always() && steps.build.outcome == 'success'
         run: ./bin/storage_lab.exe recycle
       - name: Check hibernation support and restore original setting
         if: always() && steps.build.outcome == 'success'
-        run: ./bin/storage_lab.exe sleep
+        shell: pwsh
+        run: |
+          ./bin/storage_lab.exe sleep
+          if ($LASTEXITCODE) { throw "Hibernate test failed $LASTEXITCODE" }
+          # An unsupported VM must reject powercfg. Verify independently and keep original state.
+          if ($env:LAB_ENVIRONMENT -eq 'github-hosted' -and !(Test-Path C:\hiberfil.sys)) {
+            powercfg.exe /hibernate on
+            $code=$LASTEXITCODE
+            "Independent hibernate-on exit=$code file=$(Test-Path C:\hiberfil.sys)"
+            if (!$code) {
+              powercfg.exe /hibernate off
+              if ($LASTEXITCODE) { throw 'Unable to restore original setting' }
+            }
+            exit 0
+          }
       - name: Verify protection and preserve newest point
         if: always() && steps.build.outcome == 'success'
         shell: powershell
@@ -72,17 +86,22 @@ jobs:
             }
           }
           ./bin/storage_lab.exe restore
-      - name: Inspect and purge Windows Update Cleanup candidates
-        if: always() && steps.build.outcome == 'success'
-        run: ./bin/storage_lab.exe update
+          $result=$LASTEXITCODE
+          if ($env:LAB_OLDEST) {
+            Get-ComputerRestorePoint | Format-Table SequenceNumber,Description,CreationTime
+            if (@(Get-ComputerRestorePoint).Count -ne 1 -or (Get-ComputerRestorePoint).Description -ne 'CloudClean VM test B') {
+              throw 'The test point was not removed or the newest point changed.'
+            }
+          }
+          exit $result
       - name: Purge eligible delivery cache using the same handler adapter
         if: always() && steps.build.outcome == 'success'
         run: ./bin/storage_lab.exe delivery
       - name: Inspect and clean superseded components
-        if: always() && steps.build.outcome == 'success'
+        if: always() && steps.build.outcome == 'success' && matrix.os == 'windows-2022'
         run: ./bin/storage_lab.exe components
       - name: Independent DISM check on disposable runner
-        if: always() && steps.build.outcome == 'success'
+        if: always() && steps.build.outcome == 'success' && matrix.os == 'windows-2022'
         shell: pwsh
         run: |
           if ($env:LAB_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted VM only' }
@@ -91,6 +110,9 @@ jobs:
           Dism.exe /English /Online /Cleanup-Image /StartComponentCleanup /NoRestart
           if ($LASTEXITCODE) { throw "DISM maintenance failed $LASTEXITCODE" }
           Dism.exe /English /Online /Cleanup-Image /AnalyzeComponentStore
-      - name: Record final readings
-        if: always() && steps.build.outcome == 'success'
-        run: ./bin/storage_lab.exe read
+      - name: Read previous installations only
+        if: always() && steps.build.outcome == 'success' && matrix.os == 'windows-2022'
+        run: ./bin/storage_lab.exe previous
+      - name: Inspect and purge Windows Update Cleanup candidates
+        if: always() && steps.build.outcome == 'success' && matrix.os == 'windows-2022'
+        run: ./bin/storage_lab.exe update

@@ -7,6 +7,7 @@
 #include <QTextStream>
 #include <QUuid>
 #include <QScopeGuard>
+#include <QElapsedTimer>
 #include <objbase.h>
 #include <windows.h>
 #include <shellapi.h>
@@ -21,6 +22,7 @@ static void print(const char *name,const Reading &r)
 
 int main(int argc,char **argv)
 {
+    SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX|SEM_NOOPENFILEERRORBOX);
     QCoreApplication app(argc,argv);
     const HRESULT init=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
     auto com=qScopeGuard([init]{if (SUCCEEDED(init)) CoUninitialize();});
@@ -32,6 +34,10 @@ int main(int argc,char **argv)
         && elevated() && !config.sandbox && !config.env.sandbox;
     if (mode!="read" && !hosted) return 10;
     int errors=0;
+    QElapsedTimer elapsed;
+    elapsed.start();
+    auto timing=qScopeGuard([&]{logLine<<mode<<" elapsed_ms="<<elapsed.elapsed()<<Qt::endl;});
+    logLine<<"starting "<<mode<<Qt::endl;
     const auto act=[&](const char *name,Action a,const Reading &before) {
         const auto result=perform(a,config,before);
         logLine<<name<<" verified="<<result.ok<<" "<<result.message<<Qt::endl;
@@ -99,6 +105,7 @@ int main(int argc,char **argv)
     } else if (mode=="update") test("Update",Action::Disk);
     else if (mode=="delivery") test("Delivery",Action::Delivery);
     else if (mode=="components") test("WinSxS",Action::Components);
+    else if (mode=="previous") print("Previous",inspect(Action::Storage,config));
     else return 18;
     return errors;
 }

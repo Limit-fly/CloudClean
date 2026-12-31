@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QThread>
 #include <cstring>
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -123,6 +124,7 @@ Reading restore(const QString &root)
         points.insert(time,seq);
     }
     r.count=points.size();
+    r.pointIds=points.values();
     if (points.size()<2) {
         r.estimate=0;
         r.detail=QCoreApplication::translate("CloudClean","系统卷共享快照空间 · %1 个还原点，保留最新一个").arg(r.count);
@@ -132,7 +134,12 @@ Reading restore(const QString &root)
     r.identity=points.firstKey();
     r.available=true;
     r.detail=QCoreApplication::translate("CloudClean","共 %1 个，仅删除最早的 #%2。系统卷快照共享空间，无法拆分单点大小。").arg(r.count).arg(r.oldest);
-    // 未能计算单个还原点的可靠字节数，不以快照总量冒充预计释放量。
+    // 共享区只作为系统卷的理论上限，不能视为这个还原点的大小。
+    if (r.used>0) {
+        r.estimate=r.used;
+        r.upperBound=true;
+        r.detail+=" "+QCoreApplication::translate("CloudClean","上限为系统卷共享区总占用，可能不释放空间。");
+    }
     return r;
 }
 
@@ -270,7 +277,7 @@ Outcome perform(Action action,const AppConfig &config,const Reading &expected)
     case Action::Protection: {
         const auto now=restore(root);
         if (!now.available || !now.oldest || now.oldest!=expected.oldest || now.identity!=expected.identity
-            || now.count!=expected.count || now.count<2) return out;
+            || now.pointIds!=expected.pointIds || now.count!=expected.count || now.count<2) return out;
         rc=removeOne(now.oldest);
         break;
     }
@@ -289,14 +296,23 @@ Outcome perform(Action action,const AppConfig &config,const Reading &expected)
         out.message=QCoreApplication::translate("CloudClean","操作完成，请自行安排重启。");
         return out;
     }
-    if (rc) {out.message=failure(rc);return out;}
+    if (rc) {out.message=failure(rc);out.after=inspect(action,config);return out;}
     out.after=inspect(action,config);
+    // 系统还原提供程序可能延迟更新，只重读，不重复提交删除命令。
+    if (action==Action::Protection) {
+        for (int i=0;i<4 && out.after.pointIds==expected.pointIds;++i) {
+            QThread::msleep(750*(i+1));
+            out.after=inspect(action,config);
+        }
+    }
     // 命令返回成功并不等于空间已回收。只报告复测到的变化。
     const auto &after=out.after;
     switch (action) {
     case Action::SleepOn:out.ok=after.used>0;break;
     case Action::SleepOff:out.ok=after.used==0;break;
-    case Action::Protection:out.ok=after.count==expected.count-1 && after.oldest!=expected.oldest;break;
+    case Action::Protection:
+        out.ok=after.count==expected.count-1 && after.pointIds==expected.pointIds.mid(1);
+        break;
     case Action::Recycle:out.ok=after.count==0;break;
     case Action::Components:out.ok=after.count>=0 && after.count<expected.count;break;
     default:out.ok=after.used>=0 && after.used<expected.used;break;

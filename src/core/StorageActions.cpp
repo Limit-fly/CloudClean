@@ -4,10 +4,10 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QRegularExpression>
-#ifdef Q_OS_WIN
-#include <windows.h>
 #include "core/StorageSpace.h"
 #include <QCryptographicHash>
+#ifdef Q_OS_WIN
+#include <windows.h>
 #endif
 
 namespace {

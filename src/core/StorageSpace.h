@@ -14,6 +14,7 @@ struct Reading {
     bool available=false;
     QString detail;
     quint32 oldest=0;
+    QList<quint32> pointIds;  // 仅序号，用于复核其余还原点未变化
     QString identity;
 };
 struct Outcome {
