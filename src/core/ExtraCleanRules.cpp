@@ -2,7 +2,7 @@
 #include "core/ExtraCleanRules.h"
 #include <QCoreApplication>
 #include <QDir>
-#include <QRegularExpression>
+#include "core/AppCacheRules.h"
 
 QString CleanRules::riskName(CleanRisk risk)
 {
@@ -29,12 +29,8 @@ bool CleanRules::allows(const TargetRule &rule,const QString &name)
     if (rule.id=="t_shaders") return lower.endsWith(".bin") || lower.endsWith(".cache");
     if (rule.id.startsWith("t_wer_"))
         return lower.endsWith(".wer") || lower.endsWith(".dmp") || lower.endsWith(".zip") || lower.endsWith(".cab");
-    if (rule.categoryId=="browser" || rule.categoryId=="apps") {
-        // 专用缓存目录仍须验证文件格式。排除数据库、会话、媒体原件和可执行文件。
-        static const QRegularExpression cache(
-            R"(^(?:index|the-real-index|data_[0-9]+|f_[a-f0-9]{6,}|[a-f0-9]{16,64}(?:_[0-9s]+)?|.+\.(?:bin|cache))$)");
-        return cache.match(lower).hasMatch();
-    }
+    if (rule.categoryId=="browser" || rule.categoryId=="apps")
+        return AppCacheRules::allows(rule,name);
     return false;
 }
 
@@ -67,24 +63,6 @@ void ExtraCleanRules::append(QVector<TargetRule> &rules,const CleanEnvironment &
     add("t_recent","privacy",QCoreApplication::translate("CloudClean","最近文档快捷方式"),
         {"{ROAMING}/Microsoft/Windows/Recent"},{"*.lnk"},caution,
         QCoreApplication::translate("CloudClean","移除最近访问记录中的快捷方式，无法从这里再次打开。原文档不受影响。"));
-    auto chromium=[&](const QString &id,const QString &name,const QString &root) {
-        add(id,"browser",name, {root+"/Cache",root+"/Code Cache",root+"/GPUCache"},{},
-            CleanRisk::Recommended,reload,true);
-    };
-    chromium("t_brave",QCoreApplication::translate("CloudClean","Brave 网页缓存"),"{LOCALAPPDATA}/BraveSoftware/Brave-Browser/User Data/*");
-    chromium("t_vivaldi",QCoreApplication::translate("CloudClean","Vivaldi 网页缓存"),"{LOCALAPPDATA}/Vivaldi/User Data/*");
-    chromium("t_opera",QCoreApplication::translate("CloudClean","Opera 网页缓存"),"{LOCALAPPDATA}/Opera Software/Opera Stable");
-    const auto app=[&](QString id,QString name,QStringList roots) {
-        QStringList paths;
-        for (const auto &root:roots) paths<<root+"/Cache"<<root+"/Code Cache"<<root+"/GPUCache";
-        add(id,"apps",name,paths,{},caution,reload,true);
-    };
-    app("t_wechat",QCoreApplication::translate("CloudClean","微信网页缓存"),{"{ROAMING}/Tencent/WeChat/All Users/Cef","{LOCALAPPDATA}/Tencent/WeChat/All Users/Cef","{ROAMING}/Tencent/xwechat/Default"});
-    app("t_qq",QCoreApplication::translate("CloudClean","QQ 界面缓存"),{"{ROAMING}/Tencent/QQ","{ROAMING}/QQ","{ROAMING}/Tencent/QQNT"});
-    app("t_steam",QCoreApplication::translate("CloudClean","Steam 网页缓存"),{"{LOCALAPPDATA}/Steam/htmlcache","{LOCALAPPDATA}/Steam/htmlcache/Default"});
-    app("t_code",QCoreApplication::translate("CloudClean","VS Code 界面缓存"),{"{ROAMING}/Code","{ROAMING}/Code - Insiders"});
-    app("t_teams",QCoreApplication::translate("CloudClean","Teams 网页缓存"),{"{ROAMING}/Microsoft/Teams"});
-    app("t_discord",QCoreApplication::translate("CloudClean","Discord 界面缓存"),{"{ROAMING}/discord"});
     add("t_adobe","apps",QCoreApplication::translate("CloudClean","Adobe 媒体缓存"),
         {"{ROAMING}/Adobe/Common/Media Cache Files"},{"*.pek","*.cfa"},caution,reload);
     add("t_npm","developer",QCoreApplication::translate("CloudClean","npm 旧日志"),{"{LOCALAPPDATA}/npm-cache/_logs","{ROAMING}/npm-cache/_logs"},{"*-debug-*.log","*-debug.log"},caution,logs);

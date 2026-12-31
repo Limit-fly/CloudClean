@@ -17,6 +17,7 @@
 #include <QtConcurrent/QtConcurrentRun>
 #include <QScopedValueRollback>
 #include <QTimer>
+#include <QToolTip>
 
 namespace {
 struct Style { const char *accent, *left, *right, *canvas, *side; int radius; };
@@ -418,6 +419,9 @@ void Theme::apply(const Options &options,const QString &prepared)
     for (auto role:{QPalette::WindowText,QPalette::ButtonText,QPalette::Text})
         pal.setColor(QPalette::Disabled,role,muted());
     if (pal!=qApp->palette()) qApp->setPalette(pal);
+    // Qt 为提示窗单独保存非活动调色板。切换模式时关闭沿用旧配色的提示。
+    QToolTip::hideText();
+    QToolTip::setPalette(pal);
 
     // QApplication::setStyleSheet 会同步重排所有隐藏页面。仅刷新可见的独立区域。
     currentSheet=prepared.isEmpty() ? buildSheet() : prepared;
@@ -505,7 +509,8 @@ QString Theme::styleSheet()
 {
     return QStringLiteral("QWidget#rootWindow { background: palette(window); }"
                           "QToolTip { background: palette(tool-tip-base); color: palette(tool-tip-text);"
-                          "border: 1px solid palette(mid); border-radius: 6px; padding: 6px 9px; }");
+                          "border: 1px solid palette(mid); border-radius: 7px; padding: 6px 10px;"
+                          "font-size:13px; font-weight:400; }");
 }
 
 namespace {
@@ -529,14 +534,6 @@ QMainWindow, QWidget#rootWindow {
 }
 QWidget#pageRoot {
     background: transparent;
-}
-QToolTip {
-    background: #FFFFFF;
-    color: #1F1F1F;
-    border: 1px solid #CECED1;
-    border-radius: 6px;
-    padding: 6px 9px;
-    font-size: 12px;
 }
 QScrollArea {
     border: none;

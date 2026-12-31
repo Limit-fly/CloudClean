@@ -231,10 +231,12 @@ CleanScanResult FileScanner::scan(const ProgressFn &progress, const std::atomic_
                         }
                     }
                 }
-                target.dirs = resolvedDirs;
                 for (const QString &dir : resolvedDirs) {
                     if (cancel && cancel->load()) break;
+                    const auto count=target.files.size();
                     collectDirectory(dir, rule, seenFiles, target.files, cancel);
+                    // 只展示命中的目录，避免多配置缓存把提示窗撑出屏幕。
+                    if (target.files.size()>count) target.dirs.append(dir);
                 }
             }
 

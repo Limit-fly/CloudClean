@@ -4,6 +4,54 @@
   <context>
     <name>CloudClean</name>
     <message>
+      <source>另有 %1 个目录，展开后悬停在文件上可查看完整路径。</source>
+      <translation>%1 more folders. Expand this item and hover over a file to see its full path.</translation>
+    </message>
+    <message>
+      <source>仅清理超过 24 小时的网页、代码和图形缓存。保留书签、密码、Cookie、历史记录和离线站点数据。</source>
+      <translation>Only web, code and graphics caches older than 24 hours are included. Bookmarks, passwords, cookies, history and offline site data are kept.</translation>
+    </message>
+    <message>
+      <source>仅清理超过 24 小时的界面缓存。请先退出软件，下次打开可能需要重新加载。</source>
+      <translation>Only interface caches older than 24 hours are included. Quit the app first. It may need to reload content the next time it opens.</translation>
+    </message>
+    <message>
+      <source>请先退出聊天软件。仅清理超过 24 小时的网页和界面缓存，保留聊天记录、图片、语音、收发文件和登录数据。</source>
+      <translation>Quit the chat app first. Only web and interface caches older than 24 hours are included. Chat history, photos, voice messages, sent and received files and sign-in data are kept.</translation>
+    </message>
+    <message>
+      <source>QQ 浏览器缓存</source>
+      <translation>QQ Browser cache</translation>
+    </message>
+    <message>
+      <source>360 安全浏览器缓存</source>
+      <translation>360 Secure Browser cache</translation>
+    </message>
+    <message>
+      <source>360 极速浏览器缓存</source>
+      <translation>360 Extreme Browser cache</translation>
+    </message>
+    <message>
+      <source>Slack 界面缓存</source>
+      <translation>Slack interface cache</translation>
+    </message>
+    <message>
+      <source>Cursor 界面缓存</source>
+      <translation>Cursor interface cache</translation>
+    </message>
+    <message>
+      <source>Obsidian 界面缓存</source>
+      <translation>Obsidian interface cache</translation>
+    </message>
+    <message>
+      <source>Notion 界面缓存</source>
+      <translation>Notion interface cache</translation>
+    </message>
+    <message>
+      <source>微信、QQ 等软件的缓存默认不勾选。请先退出相关软件，再按需勾选。只检查已知的网页和界面缓存目录，跳过最近 24 小时写入的文件，不扫描聊天记录和收发文件目录。</source>
+      <translation>Caches for WeChat, QQ and other apps are unchecked by default. Quit the app before selecting them. Only known web and interface cache folders are checked. Files written in the last 24 hours, chat history and transfer folders are skipped.</translation>
+    </message>
+    <message>
       <source>无法核实组件清理结果，请稍后重新分析。</source>
       <translation>Component cleanup could not be verified. Analyze again later.</translation>
     </message>

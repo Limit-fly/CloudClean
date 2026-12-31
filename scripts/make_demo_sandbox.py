@@ -102,12 +102,12 @@ def main():
 
     edge = os.path.join(local, "Microsoft", "Edge", "User Data")
     for i in range(1, 9):
-        add(os.path.join(edge, "Default", "Cache", "Cache_Data", "e_%06d" % i), (52 - i * 4) * MB + 222 * KB)
+        add(os.path.join(edge, "Default", "Cache", "Cache_Data", "f_%06d" % i), (52 - i * 4) * MB + 222 * KB)
     add(os.path.join(edge, "Default", "Code Cache", "wasm", "data_0"), 9 * MB)
 
     firefox = os.path.join(local, "Mozilla", "Firefox", "Profiles", "x1y2z3.default-release")
-    add(os.path.join(firefox, "cache2", "entries", "A1B2C3D4"), 22 * MB)
-    add(os.path.join(firefox, "cache2", "entries", "E5F6A7B8"), 17 * MB + 400 * KB)
+    add(os.path.join(firefox, "cache2", "entries", "A1B2C3D4" * 5), 22 * MB)
+    add(os.path.join(firefox, "cache2", "entries", "E5F6A7B8" * 5), 17 * MB + 400 * KB)
     add(os.path.join(firefox, "startupCache", "startupCache.8.little"), 1 * MB + 600 * KB)
     make_file(os.path.join(firefox, "places.sqlite"), 2 * MB)  # 书签数据库，不会被纳入
 

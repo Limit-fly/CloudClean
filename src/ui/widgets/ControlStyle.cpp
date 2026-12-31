@@ -6,6 +6,7 @@
 #include <QCheckBox>
 #include <QContextMenuEvent>
 #include <QDialog>
+#include <QLabel>
 #include <QPainter>
 #include <QProxyStyle>
 #include <QScrollBar>
@@ -16,6 +17,26 @@
 #endif
 
 namespace {
+// Qt 会把悬浮提示挂到触发控件的样式链上。标题的透明背景和粗体不能传给独立提示窗。
+bool isTip(QWidget *w)
+{
+    return w->windowType()==Qt::ToolTip && qobject_cast<QLabel *>(w);
+}
+
+void styleTip(QWidget *tip)
+{
+    const auto palette=QApplication::palette();
+    const auto sheet=QStringLiteral(
+        "QToolTip { background-color:%1; color:%2; border:1px solid %3;"
+        "border-radius:7px; padding:6px 10px; font-size:13px; font-weight:400; }")
+        .arg(palette.toolTipBase().color().name(),palette.toolTipText().color().name(),
+             Theme::color("#CECED1").name());
+    if (sheet!=tip->styleSheet()) {
+        tip->setStyleSheet(sheet);
+        tip->adjustSize();
+    }
+}
+
 // 仅接管符号的绘制。尺寸、命中、快捷键、辅助功能和原生三态切换仍交给 Qt。
 class CloudStyle final : public QProxyStyle {
 public:
@@ -44,19 +65,23 @@ public:
     {
         QProxyStyle::polish(widget);
         if (auto *box=qobject_cast<QCheckBox *>(widget)) box->setCursor(Qt::PointingHandCursor);
-        if (qobject_cast<QScrollBar *>(widget) || qobject_cast<QDialog *>(widget))
+        if (qobject_cast<QScrollBar *>(widget) || qobject_cast<QDialog *>(widget) || isTip(widget))
             widget->installEventFilter(this);
     }
 
     void unpolish(QWidget *widget) override
     {
-        if (qobject_cast<QScrollBar *>(widget) || qobject_cast<QDialog *>(widget))
+        if (qobject_cast<QScrollBar *>(widget) || qobject_cast<QDialog *>(widget) || isTip(widget))
             widget->removeEventFilter(this);
         QProxyStyle::unpolish(widget);
     }
 
     bool eventFilter(QObject *object,QEvent *event) override
     {
+        if (event->type()==QEvent::Show) {
+            auto *widget=qobject_cast<QWidget *>(object);
+            if (widget && isTip(widget)) styleTip(widget);
+        }
 #ifdef Q_OS_WIN
         // 只同步应用自己的有框对话框。旧系统不支持时保留系统标题栏，不创建额外句柄。
         if (event->type()==QEvent::Show || event->type()==QEvent::StyleChange) {

@@ -1,6 +1,7 @@
 #include <QCoreApplication>
 #include "core/CleanRules.h"
 #include "core/ExtraCleanRules.h"
+#include "core/AppCacheRules.h"
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <shlobj.h>
@@ -233,27 +234,6 @@ QVector<TargetRule> CleanRules::targetRules(const CleanEnvironment &env)
     memoryDmp.exactFile = resolvePlaceholders(QStringLiteral("{WINDIR}/MEMORY.DMP"), env);
     rules.append(memoryDmp);
 
-    // ---------------- 浏览器缓存 ----------------
-    // 只清理 Cache / Code Cache / GPUCache 等可再生的缓存目录；
-    // 不触碰 "User Data" 下的书签、密码、Cookie、扩展等用户数据。
-    rules.append(dirRule(QStringLiteral("t_chrome_cache"), QStringLiteral("browser"),
-                         QCoreApplication::translate("CloudClean", "Google Chrome 缓存"),
-                         QCoreApplication::translate("CloudClean", "Chrome 各配置文件的网页缓存与代码缓存（不含书签、密码、Cookie）"),
-                         {QStringLiteral("{LOCALAPPDATA}/Google/Chrome/User Data/*/Cache"),
-                          QStringLiteral("{LOCALAPPDATA}/Google/Chrome/User Data/*/Code Cache"),
-                          QStringLiteral("{LOCALAPPDATA}/Google/Chrome/User Data/*/GPUCache")}));
-    rules.append(dirRule(QStringLiteral("t_edge_cache"), QStringLiteral("browser"),
-                         QCoreApplication::translate("CloudClean", "Microsoft Edge 缓存"),
-                         QCoreApplication::translate("CloudClean", "Edge 各配置文件的网页缓存与代码缓存（不含收藏夹、密码、Cookie）"),
-                         {QStringLiteral("{LOCALAPPDATA}/Microsoft/Edge/User Data/*/Cache"),
-                          QStringLiteral("{LOCALAPPDATA}/Microsoft/Edge/User Data/*/Code Cache"),
-                          QStringLiteral("{LOCALAPPDATA}/Microsoft/Edge/User Data/*/GPUCache")}));
-    rules.append(dirRule(QStringLiteral("t_firefox_cache"), QStringLiteral("browser"),
-                         QCoreApplication::translate("CloudClean", "Mozilla Firefox 缓存"),
-                         QCoreApplication::translate("CloudClean", "Firefox 各配置文件的网页缓存与启动缓存（不含书签、密码、Cookie）"),
-                         {QStringLiteral("{LOCALAPPDATA}/Mozilla/Firefox/Profiles/*/cache2"),
-                          QStringLiteral("{LOCALAPPDATA}/Mozilla/Firefox/Profiles/*/startupCache")}));
-
     // Windows.old、升级、更新、传递优化、回收站交由系统处理，不能逐文件破坏其状态。
     // Prefetch 由系统维护。诊断文件可能用于排错，默认不勾选。
     for (TargetRule &rule : rules) {
@@ -262,9 +242,9 @@ QVector<TargetRule> CleanRules::targetRules(const CleanEnvironment &env)
             rule.risk=rule.categoryId=="sys_logs" ? CleanRisk::Deep : CleanRisk::Review;
             rule.impact=QCoreApplication::translate("CloudClean","会丢失故障诊断资料，待发送的错误报告可能无法上报。");
         }
-        if (rule.categoryId != "browser")
-            rule.minimumHours = 24;
+        rule.minimumHours = 24;
     }
+    AppCacheRules::append(rules,env);
     ExtraCleanRules::append(rules,env);
     return rules;
 }

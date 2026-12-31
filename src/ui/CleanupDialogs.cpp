@@ -108,6 +108,7 @@ void CleanupDialogs::showScope(QWidget *parent,const QString &settings)
     for (const auto &category:categories) {
         sections<<category.name+"  ·  "+category.description;
     }
+    sections<<QCoreApplication::translate("CloudClean","微信、QQ 等软件的缓存默认不勾选。请先退出相关软件，再按需勾选。只检查已知的网页和界面缓存目录，跳过最近 24 小时写入的文件，不扫描聊天记录和收发文件目录。");
     sections<<QCoreApplication::translate("CloudClean","浏览器历史、下载记录和 Cookie 请在浏览器中按 Ctrl+Shift+Delete 后按需选择。删除 Cookie 可能退出登录，清理历史可能影响同步设备。");
     auto *body=new QPlainTextEdit;
     body->setPlainText(sections.join("\n\n"));

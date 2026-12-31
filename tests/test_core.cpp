@@ -285,13 +285,13 @@ static SandboxFixture buildSandbox(const QString &baseDir)
 
     // 浏览器缓存（书签等用户数据不得纳入）
     const QString chrome = local + "/Google/Chrome/User Data";
-    add(chrome + "/Default/Cache/cache.bin", 1048576);
-    add(chrome + "/Default/Code Cache/js.bin", 524288);
-    add(chrome + "/Profile 1/GPUCache/g.bin", 131072);
+    add(chrome + "/Default/Cache/f_000001", 1048576);
+    add(chrome + "/Default/Code Cache/js/0123456789abcdef_0", 524288);
+    add(chrome + "/Profile 1/GPUCache/data_0", 131072);
     exclude(chrome + "/Default/Bookmarks", 4096);
-    add(local + "/Microsoft/Edge/User Data/Default/Cache/e.bin", 655360);
-    add(local + "/Mozilla/Firefox/Profiles/abcd.default/cache2/f.bin", 262144);
-    add(local + "/Mozilla/Firefox/Profiles/abcd.default/startupCache/s.bin", 32768);
+    add(local + "/Microsoft/Edge/User Data/Default/Cache/f_000002", 655360);
+    add(local + "/Mozilla/Firefox/Profiles/abcd.default/cache2/entries/"+QString(40,'A'), 262144);
+    add(local + "/Mozilla/Firefox/Profiles/abcd.default/startupCache/startupCache.8.little", 32768);
 
     // 回收站
     exclude(fx.env.recycleBin + "/S-1-5-21-1000/$RABC123.txt", 1572864);
@@ -386,7 +386,7 @@ static void testSandboxScanAndClean(const QString &tempRoot)
                                     : QStringLiteral("误纳入：") + wronglyIncluded.join(QStringLiteral("；")));
 
     const CleanTarget *chrome = findTarget(result, QStringLiteral("t_chrome_cache"));
-    check(chrome && chrome->dirs.size() == 3, QStringLiteral("Chrome 通配规则展开 3 个缓存目录"),
+    check(chrome && chrome->dirs.size() == 3, QStringLiteral("Chrome 多配置规则展开 3 个缓存目录"),
           chrome ? chrome->locationText() : QStringLiteral("未找到目标"));
     check(chrome && chrome->files.size() == 3 && chrome->files[0].size == 1048576 && chrome->files[1].size == 524288,
           QStringLiteral("文件夹内文件按大小降序排列"));
@@ -425,7 +425,7 @@ static void testSandboxScanAndClean(const QString &tempRoot)
     const QString fTempA = QDir::cleanPath(fx.env.windowsDir + "/Temp/a.tmp");
     const QString fTempB = QDir::cleanPath(fx.env.windowsDir + "/Temp/b.log");
     const QString fTempSub = QDir::cleanPath(fx.env.windowsDir + "/Temp/sub/c.tmp");
-    const QString fChrome = QDir::cleanPath(fx.env.localAppData + "/Google/Chrome/User Data/Default/Cache/cache.bin");
+    const QString fChrome = QDir::cleanPath(fx.env.localAppData + "/Google/Chrome/User Data/Default/Cache/f_000001");
     const QString fMemory = QDir::cleanPath(fx.env.windowsDir + "/MEMORY.DMP");
     const QString fRecycle = QDir::cleanPath(fx.env.recycleBin + "/S-1-5-21-1000/$RABC123.txt");
     selected << fTempA << fTempSub << fChrome << fMemory << fRecycle;
@@ -515,8 +515,109 @@ static void testSandboxScanAndClean(const QString &tempRoot)
 }
 
 // ---------------------------------------------------------------------------
-// D + E. 注册表
+// 应用缓存与清理安全边界
 // ---------------------------------------------------------------------------
+
+static void testAppCacheCleanup(const QString &tempRoot)
+{
+    section("聊天与浏览器缓存真实删除和数据边界");
+    const auto env=CleanEnvironment::sandboxAt(tempRoot+"/app-caches");
+    const auto l=env.localAppData,r=env.roaming;
+    const auto wx=r+"/Tencent/xwechat/radium/web/profiles/";
+    const auto web=wx+"webview_0123456789abcdef";
+    const auto qq=r+"/QQ";
+    const auto browser=l+"/Tencent/QQBrowser/User Data";
+    const auto profile=browser+"/Profile 2";
+    const QStringList recommended{
+        profile+"/Cache/Cache_Data/f_000a01",profile+"/Code Cache/wasm/0123456789abcdef_1",
+        profile+"/Code Cache/js/index-dir/the-real-index",profile+"/DawnWebGPUCache/data_1",
+        browser+"/ShaderCache/GPUCache/data_0",r+"/360se6/User Data/Default/Cache/index",
+        l+"/360ChromeX/Chrome/User Data/Default/GPUCache/data_2",
+        l+"/360Chrome/Chrome/User Data/Default/Code Cache/js/abcdef0123456789_0",
+        l+"/Microsoft/Edge/User Data/GraphiteDawnCache/data_3",
+        l+"/Google/Chrome/User Data/Default/DawnGraphiteCache/data_2",
+        l+"/Opera Software/Opera GX Stable/Default/Cache/Cache_Data/f_012345"};
+    const QStringList review{
+        web+"/Cache/Cache_Data/f_000001",web+"/Code Cache/js/0123456789abcdef_0",
+        wx+"multitab/Cache/Cache_Data/data_0",wx+"game_aabbccdd/GPUCache/index",
+        wx+"web_shell/Code Cache/wasm/index",qq+"/DawnCache/data_1",qq+"/Cache/Cache_Data/f_00000a",
+        r+"/QQNT/GPUCache/data_2",r+"/Tencent/QQ/Default/Code Cache/js/0123456789abcdef_0",
+        r+"/Slack/GPUCache/index",r+"/Cursor/Code Cache/webui_js/index",
+        r+"/obsidian/Cache/Cache_Data/f_000abc",r+"/Notion/GPUCache/data_0",
+        l+"/Packages/MSTeams_8wekyb3d8bbwe/LocalCache/Microsoft/MSTeams/EBWebView/Default/Cache/Cache_Data/f_123abc"};
+    const QStringList kept{
+        env.home+"/Documents/xwechat_files/wxid_test/db_storage/message/message_0.db",
+        env.home+"/Documents/WeChat Files/test/FileStorage/MsgAttach/f_000001",
+        env.home+"/Documents/Tencent Files/1234/nt_qq/nt_data/Pic/0123456789abcdef_0",
+        r+"/Tencent/xwechat/radium/cache/index",wx+"messages/Cache/Cache_Data/f_000001",
+        web+"/Cache/Cache_Data/photo.jpg",web+"/Cache/Cache_Data/voice.amr",web+"/Cache/Cache_Data/file.bin",
+        web+"/Cache/Cache_Data/"+QString(32,'a'),web+"/Cache/Cache_Data/Msg/data_0",
+        qq+"/Cache/Cache_Data/chat.db",qq+"/Cache/Cache_Data/file.cache",qq+"/Cache/FileRecv/index",
+        qq+"/nt_qq/nt_db/nt_msg.db",qq+"/Local Storage/leveldb/data_1",qq+"/IndexedDB/index",
+        qq+"/Cache/Cache_Data/data_8",qq+"/Cache/Cache_Data/f_123456.exe",qq+"/Cache/Cache_Data/f_123456.jpg",
+        browser+"/Downloads/Cache/f_000001",browser+"/Profile Backup/Cache/data_0",profile+"/Network/Cookies",
+        profile+"/Bookmarks",profile+"/History",profile+"/Login Data",profile+"/Extensions/index",
+        profile+"/Service Worker/CacheStorage/index",profile+"/Cache/Cache_Data/backup.bin",
+        profile+"/Cache/Cache_Data/Downloads/f_123456",profile+"/Cache/Cache_Data/0123456789abcdef",
+        l+"/Mozilla/Firefox/Profiles/test.default/cache2/entries/data_0"};
+    for (const auto &p:recommended+review+kept) makeFile(p,512);
+    const auto recent=web+"/Cache/Cache_Data/f_0000ff";
+    QFile active(recent);
+    const bool written=active.open(QIODevice::WriteOnly) && active.write("new")==3;
+    active.close();
+    const auto preserved=[&] {
+        for (const auto &path:kept) {
+            QFile f(path);
+            if (!f.open(QIODevice::ReadOnly) || f.readAll()!=QByteArray(512,'x')) return false;
+        }
+        QFile f(recent);
+        return written && f.open(QIODevice::ReadOnly) && f.readAll()=="new";
+    };
+    FileScanner scanner(env);
+    CleanEngine engine(env);
+    auto result=scanner.scan();
+    const auto initial=result.checkedPaths();
+    check(result.totalFiles==recommended.size()+review.size() && preserved()
+          && initial.size()==recommended.size()
+          && std::all_of(recommended.begin(),recommended.end(),[&](const auto &p){return initial.contains(p);})
+          && std::all_of(review.begin(),review.end(),[&](const auto &p){return targetContainsPath(result,p);}),
+          "仅命中明确的浏览器和软件缓存，聊天缓存未勾选",QString::number(result.totalFiles));
+    const auto first=engine.cleanSelected(result,QSet<QString>(initial.begin(),initial.end()));
+    check(first.removedFiles==recommended.size() && !first.failedFiles && first.bytesFreed==512*quint64(recommended.size())
+          && preserved() && std::all_of(review.begin(),review.end(),fileExists),
+          "推荐清理只移除浏览器缓存",QString::number(first.removedFiles));
+    result=scanner.scan();
+    QSet<QString> selected;
+    // 模拟界面传回越界目录与错误文件名，使用真实快照，确保是规则复检而非时间戳拦截。
+    for (auto &c:result.categories) for (auto &t:c.targets) if (t.id=="t_wechat") {
+        for (const auto &path:{web+"/Cache/Cache_Data/file.bin",web+"/Cache/Cache_Data/Msg/data_0",recent}) {
+            JunkFile fake;
+            if (FileSafety::snapshot(QFileInfo(path),0,fake)) {
+                t.dirs<<QFileInfo(path).absolutePath();
+                t.files<<fake;
+                selected<<path;
+            }
+        }
+    }
+    const auto refused=engine.cleanSelected(result,selected);
+    check(refused.failedFiles==3 && !refused.removedFiles && preserved(),"执行时拒绝伪造路径、通用二进制文件和新写入的缓存");
+    result=scanner.scan();
+    selected.clear();
+    for (auto &c:result.categories) for (auto &t:c.targets) for (auto &f:t.files) {
+        f.checked=true;
+        selected<<f.path;
+    }
+    makeFile(review.first(),256,'y');
+    const auto second=engine.cleanSelected(result,selected);
+    check(second.removedFiles==review.size()-1 && second.failedFiles==1 && QFileInfo(review.first()).size()==256
+          && second.bytesFreed==512*quint64(review.size()-1) && preserved(),
+          "手动勾选后清理应用缓存，跳过扫描后被改写的文件",QString::number(second.removedFiles));
+    result=scanner.scan();
+    for (auto &c:result.categories) for (auto &t:c.targets) for (auto &f:t.files) f.checked=true;
+    check(result.totalFiles==1 && engine.cleanSelected(result,{review.first()}).removedFiles==1
+          && scanner.scan().isEmpty() && preserved(),
+          "复扫清理余项，逐字节验证聊天、附件、登录凭据、离线数据和近期文件",QString::number(kept.size()+1));
+}
 
 static void testCleanupProfiles(const QString &tempRoot)
 {
@@ -527,7 +628,7 @@ static void testCleanupProfiles(const QString &tempRoot)
         l+"/BraveSoftware/Brave-Browser/User Data/Default/Cache/Cache_Data/f_000012",
         l+"/Vivaldi/User Data/Profile 1/GPUCache/data_0",l+"/Opera Software/Opera Stable/Cache/index"};
     const QStringList review{r+"/Microsoft/Windows/Recent/example.lnk",l+"/Microsoft/Windows/Explorer/iconcache_32.db",
-        r+"/Code/Cache/Cache_Data/abc.bin",r+"/Tencent/QQ/GPUCache/data_1",
+        r+"/Code/Cache/Cache_Data/f_000003",r+"/Tencent/QQ/GPUCache/data_1",
         r+"/Tencent/WeChat/All Users/Cef/Code Cache/js/f_000011",l+"/Steam/htmlcache/Default/Cache/index",
         r+"/Microsoft/Teams/Cache/data_0",r+"/discord/GPUCache/data_1",r+"/Adobe/Common/Media Cache Files/test.pek",
         l+"/npm-cache/_logs/old-debug-0.log",l+"/pip/Cache/http-v2/0/abc.body",l+"/NuGet/v3-cache/x/test.dat",
@@ -1476,16 +1577,17 @@ int main(int argc, char *argv[])
     testSandboxScanAndClean(temp.path());
     testWindowsTools(temp.path());
     testCleanupProfiles(temp.path());
+    testAppCacheCleanup(temp.path());
 #if defined(Q_OS_WIN) && defined(CLOUDCLEAN_TESTS)
     testPrivateHistory(temp.path());
 #endif
     testRemoval(temp.path());
     section(QStringLiteral("在线更新元数据验证"));
     ReleaseAsset release;
-    const QByteArray metadata = R"({"draft":false,"prerelease":false,"tag_name":"v1.12.1","assets":[{"name":"CloudClean-1.12.1-win64.zip","size":103,"digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","browser_download_url":"https://github.com/Limit-fly/CloudClean/releases/download/v1.12.1/CloudClean-1.12.1-win64.zip"}]})";
-    check(ReleaseClient::parse(metadata,"1.12.0",release) == ReleaseClient::Available
-          && release.sha256.size()==32 && release.version=="1.12.1",QStringLiteral("按版本号识别更高的正式版"));
-    check(ReleaseClient::parse(metadata,"1.12.1",release) == ReleaseClient::Current
+    const QByteArray metadata = R"({"draft":false,"prerelease":false,"tag_name":"v1.12.2","assets":[{"name":"CloudClean-1.12.2-win64.zip","size":103,"digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","browser_download_url":"https://github.com/Limit-fly/CloudClean/releases/download/v1.12.2/CloudClean-1.12.2-win64.zip"}]})";
+    check(ReleaseClient::parse(metadata,"1.12.1",release) == ReleaseClient::Available
+          && release.sha256.size()==32 && release.version=="1.12.2",QStringLiteral("按版本号识别更高的正式版"));
+    check(ReleaseClient::parse(metadata,"1.12.2",release) == ReleaseClient::Current
           && ReleaseClient::parse(metadata,"2.0.0",release) == ReleaseClient::Current,QStringLiteral("禁止重复更新或降级"));
     for (const auto &bad : {QByteArray(metadata).replace("github.com","example.org"),
                             QByteArray(metadata).replace("sha256","md5"),

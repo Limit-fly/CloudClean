@@ -48,7 +48,7 @@ struct TargetRule {
     QString name;
     QString description;
     QStringList pathPatterns; ///< 目录模板（可多个，结果合并为同一个清理目标）
-    QStringList nameFilters;  ///< 文件名通配符，例如 {"*.log"}；为空表示全部文件
+    QStringList nameFilters;  ///< 文件名通配符，为空时由 allows 按规则校验格式
     QString exactFile;        ///< 非空时表示只清理这一个文件（此时忽略 pathPatterns）
     int minimumHours = 0;     ///< 最近写入的文件跳过
     CleanRisk risk = CleanRisk::Review;

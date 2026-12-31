@@ -610,9 +610,13 @@ QTreeWidgetItem *CleanPage::makeFolderItem(int c, int t)
     tooltipLines << CleanRules::riskName(target.risk);
     if (!target.impact.isEmpty() && target.impact!=target.description) tooltipLines<<target.impact;
     tooltipLines << QCoreApplication::translate("CloudClean", "清理目录：");
-    for (const QString &dir : target.dirs) {
-        tooltipLines << (QStringLiteral("  ") + dir);
-    }
+    // 多个账号的缓存目录可能有几十条。限制悬浮窗高度，文件行仍可查看完整路径。
+    constexpr int maxTipDirs=7;
+    for (int i=0;i<target.dirs.size() && i<maxTipDirs;++i)
+        tooltipLines << (QStringLiteral("  ") + target.dirs.at(i));
+    if (target.dirs.size()>maxTipDirs)
+        tooltipLines << QCoreApplication::translate("CloudClean","另有 %1 个目录，展开后悬停在文件上可查看完整路径。")
+                            .arg(target.dirs.size()-maxTipDirs);
     if (target.files.size() > kDisplayFileLimit) {
         tooltipLines << QCoreApplication::translate("CloudClean", "点击左侧箭头展开，列出最大的 %1 个文件，其余 %2 个较小文件合并为一行（可一并勾选清理）。")
                             .arg(kDisplayFileLimit)

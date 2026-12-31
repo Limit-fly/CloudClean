@@ -58,6 +58,7 @@ static quint64 cpuTime()
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <QTimer>
+#include <QToolTip>
 #include <QSemaphore>
 #include <algorithm>
 #include <cmath>
@@ -301,6 +302,44 @@ static double contrastRatio(QColor a,QColor b)
     return qMax(x,y)/qMin(x,y);
 }
 
+// 直接检查弹出窗的像素。仅测试 palette 无法发现透明标题覆盖提示背景的问题。
+static void testStorageTips(QWidget *rows)
+{
+    QLabel *heading=nullptr;
+    for (auto *label:rows->findChildren<QLabel *>())
+        if (label->text()=="Windows 更新清理") heading=label;
+    check(heading && !heading->toolTip().isEmpty(),"更新清理标题提供后果提示");
+    if (!heading) return;
+    const auto original=Theme::current();
+    for (bool dark:{false,true}) {
+        auto options=original;
+        options.preset=dark ? Artwork::Team : 0;
+        options.dark=dark;
+        Theme::apply(options);
+        QTest::qWait(40);
+        QToolTip::showText(heading->mapToGlobal(QPoint(5,5)),heading->toolTip(),heading);
+        QTest::qWait(90);
+        QImage image;
+        for (auto *w:QApplication::topLevelWidgets())
+            if (w->windowType()==Qt::ToolTip && w->isVisible()) image=w->grab().toImage();
+        const auto base=qApp->palette().toolTipBase().color();
+        int background=0,ink=0;
+        for (int y=3;y<image.height()-3;++y) for (int x=5;x<image.width()-5;++x) {
+            const auto pixel=image.pixelColor(x,y);
+            if (pixel==base) ++background;
+            if (pixel.alpha()==255 && contrastRatio(pixel,base)>=4.5) ++ink;
+        }
+        if (qEnvironmentVariableIsSet("CLOUDCLEAN_TIP_PREVIEW"))
+            image.save(dark ? "build/storage-tip-dark.png" : "build/storage-tip-light.png");
+        check(background>image.width()*image.height()/2 && ink>60,
+              dark ? "动态深色提示实底与文字对比度" : "浅色提示实底与文字对比度",
+              QString("background=%1 ink=%2").arg(background).arg(ink));
+        QToolTip::hideText();
+        QTest::qWait(340);
+    }
+    Theme::apply(original);
+}
+
 static void testCleanupWarnings(CleanPage *page,const QString &settings)
 {
     const auto enabled=[&]{return QSettings(settings,QSettings::IniFormat).value("cleanup/showConsequences",true).toBool();};
@@ -343,6 +382,7 @@ static void testCleanupWarnings(CleanPage *page,const QString &settings)
     check(view && view->isVisible() && back && rows && waitFor([&]{return !page->isBusy();},5000)
         && !QApplication::activeModalWidget(),"在清理页内异步分析，不跳转或弹出系统窗口");
     if (rows) {
+        testStorageTips(rows);
         const auto actions=rows->findChildren<QPushButton *>();
         check(actions.size()==9 && std::all_of(actions.begin(),actions.end(),[](auto *b){return !b->isEnabled();}),
             "沙盒禁止全部九个系统操作");
@@ -669,7 +709,7 @@ int main(int argc, char *argv[])
     if (qEnvironmentVariableIsSet("CLOUDCLEAN_CAPTURE_TESTS")) qputenv("USERNAME","CloudClean");
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("CloudCleanGuiTests"));
-    if (qEnvironmentVariableIsSet("CLOUDCLEAN_CONTROL_PREVIEW")) {
+    if (qEnvironmentVariableIsSet("CLOUDCLEAN_CONTROL_PREVIEW") || qEnvironmentVariableIsSet("CLOUDCLEAN_TIP_PREVIEW")) {
         const auto fonts=qEnvironmentVariable("QT_QPA_FONTDIR");
         for (auto name:{"/msyh.ttc","/msyhbd.ttc"}) QFontDatabase::addApplicationFont(fonts+name);
         QFont font("Microsoft YaHei UI");
@@ -698,7 +738,7 @@ int main(int argc, char *argv[])
     const QString winTemp = env.windowsDir + QStringLiteral("/Temp");
     const QString serviceTemp = env.windowsDir + QStringLiteral("/ServiceProfiles/LocalService/AppData/Local/Temp/service.tmp");
     const QString localTemp = env.localAppData + QStringLiteral("/Temp/user.tmp");
-    const QString chromeCache = env.localAppData + QStringLiteral("/Google/Chrome/User Data/Default/Cache/cache.bin");
+    const QString chromeCache = env.localAppData + QStringLiteral("/Google/Chrome/User Data/Default/Cache/f_000001");
     const QString bookmarks = env.localAppData + QStringLiteral("/Google/Chrome/User Data/Default/Bookmarks");
 
     makeFile(winTemp + QStringLiteral("/alpha.tmp"), 2 * 1024 * 1024);       // 2.0 MB
@@ -1735,7 +1775,7 @@ int main(int argc, char *argv[])
           QStringLiteral("清理历史写入 history.json，freedBytes 与实际释放字节一致"),
           QStringLiteral("%1 字节（预期 %2）").arg(recordedFreed).arg(expectedFreedBytes));
 
-    // 重新扫描后的界面状态：只剩 3 个文件（serviceTemp 8 KB + user.tmp 3 MB + cache.bin 4 MB = 7.0 MB）
+    // 重新扫描后的界面状态：只剩 3 个文件（serviceTemp 8 KB + user.tmp 3 MB + f_000001 4 MB = 7.0 MB）
     QTest::qWait(300);
     check(tree->topLevelItemCount() == 3, QStringLiteral("重扫后分类数量仍为 3（系统临时文件仅剩 服务临时文件）"));
     check(cleanButton && cleanButton->isEnabled() && cleanButton->text() == QStringLiteral("  一键清理 (7.0 MB)"),
@@ -2070,7 +2110,7 @@ int main(int argc, char *argv[])
         findButtonByPrefix(large, "开始扫描")->click();
         auto *results = large->findChild<QTreeWidget *>("largeFilesTable");
         check(waitFor([large] { return !large->busy(); }, 8000)
-              && results->topLevelItemCount() == 2 && results->topLevelItem(0)->text(0) == "cache.bin",
+              && results->topLevelItemCount() == 2 && results->topLevelItem(0)->text(0) == "f_000001",
               QStringLiteral("大文件阈值、降序和沙盒范围"));
         if (qEnvironmentVariableIsSet("CLOUDCLEAN_CAPTURE_TESTS"))
             window.grab().save("build/large-zh.png");
@@ -2159,6 +2199,8 @@ int main(int argc, char *argv[])
         check(findButtonByPrefix(englishPage,"Select recommended") && findButtonByPrefix(englishPage,"Cleanup scope")
             && findButtonByPrefix(englishPage,"Analyze storage") && CleanRules::riskName(CleanRisk::Recommended)=="Recommended",
             "清理风险、范围与系统操作英文切换");
+        makeFile(env.localAppData+"/Tencent/QQBrowser/User Data/Default/Cache/Cache_Data/f_012abc",256);
+        makeFile(env.roaming+"/Tencent/xwechat/radium/web/profiles/multitab/GPUCache/data_1",256);
         auto *manual = findButtonByPrefix(englishPage,"Start scan");
         auto *englishApps = window.findChild<UninstallPage *>();
         check(manual && manual->isVisible() && !englishPage->isBusy()
@@ -2171,6 +2213,13 @@ int main(int argc, char *argv[])
             && findTopItemByName(window.findChild<QTreeWidget *>("cleanTree"), "User temporary files")
             && window.findChild<QTabBar *>("hwTabs")->tabText(0) == "Overview",
             QStringLiteral("后台清理规则和硬件标签使用英文"));
+        const auto cacheRow=[&](const QString &name,const QString &impact,bool checked) {
+            const auto matches=window.findChild<QTreeWidget *>("cleanTree")->findItems(name,Qt::MatchContains|Qt::MatchRecursive);
+            return matches.size()==1 && matches.first()->data(0,CheckDelegate::CheckRole).toInt()==(checked ? 1 : 0)
+                && matches.first()->toolTip(0).contains(impact);
+        };
+        check(cacheRow("QQ Browser cache","24 hours",true)
+              && cacheRow("WeChat web cache","Chat history",false),"浏览器与微信缓存的英文提示及默认勾选状态");
         if (qEnvironmentVariableIsSet("CLOUDCLEAN_CAPTURE_TESTS"))
             window.grab().save("build/clean-en.png");
         if (auto *language = findButtonByPrefix(&window, "中文")) language->click();

@@ -1,4 +1,4 @@
-# 云净清理 CloudClean（v1.12.1 · Windows）
+# 云净清理 CloudClean（v1.12.2 · Windows）
 
 Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理和硬件检测工具，使用 **C++17 + Qt 6.12.0（MinGW 64 位）** 开发。
 
@@ -9,7 +9,20 @@ Windows 系统盘清理、软件卸载、大文件查找、无效注册表清理
 
 项目源代码按 [GNU GPL 3.0](LICENSE)（SPDX: GPL-3.0-only）发布。请从 [GitHub Releases](https://github.com/Limit-fly/CloudClean/releases) 获取发布包。仓库不包含本机扫描结果、私有测试数据和生成的二进制文件。
 
-[Code signing policy · 签名策略与配置](docs/code-signing.md) · [GitHub 签名与发布流程](https://github.com/Limit-fly/CloudClean/actions/workflows/signed-release.yml)。v1.12.1 及此前版本未签名，正式签名需获得 SignPath Foundation 批准。默认运行仅在隔离环境中演练。
+[Code signing policy · 签名策略与配置](docs/code-signing.md) · [GitHub 签名与发布流程](https://github.com/Limit-fly/CloudClean/actions/workflows/signed-release.yml)。v1.12.2 及此前版本未签名，正式签名需获得 SignPath Foundation 批准。默认运行仅在隔离环境中演练。
+
+## v1.12.2 应用缓存保护与提示框
+
+- 修复系统空间管理等处的黑底悬浮提示，统一浅色、深色和动态主题的文字与背景。缓存目录较多时精简提示，文件行可查看完整路径。
+- 扩展微信 4、QQ、QQ 浏览器、360 系列及 Chrome、Edge 等软件的网页、代码和图形缓存识别。补充 Teams、Slack、Cursor、Obsidian 和 Notion 等应用的界面缓存。
+- 聊天软件缓存默认不勾选。请先退出相关软件，再按需选择。仅检查已知的缓存目录与文件格式，跳过最近 24 小时写入的文件，保留聊天记录、收发文件、登录数据和浏览器离线站点数据。
+- 中英文界面同步更新。v1.12.1 用户可在「设置 → 检查更新」中确认升级。
+
+**English**
+
+Tooltips now stay readable across light, dark and animated themes. This update expands cache detection for WeChat 4, QQ, QQ Browser, 360 browsers, Chrome, Edge and other desktop apps.
+
+Chat app caches are unchecked by default. Quit the app before selecting them. CloudClean checks known cache folders and file formats, skips files written in the past 24 hours and leaves message history, transfers, sign-in data and offline site storage alone. To upgrade from v1.12.1, open **Settings → Check for updates**.
 
 ## v1.12.1 系统空间管理
 
@@ -102,7 +115,7 @@ In **Appearance → Dynamic themes**, scroll through 19 built-in scenes. The 11 
 
 ![卸载列表深色模式示例，使用沙盒测试数据](docs/themes/uninstall-dark.png)
 
-[查看浅色模式示例](docs/themes/uninstall-light.png) · [下载安装版及便携版](https://github.com/Limit-fly/CloudClean/releases/tag/v1.12.1)
+[查看浅色模式示例](docs/themes/uninstall-light.png) · [下载安装版及便携版](https://github.com/Limit-fly/CloudClean/releases/tag/v1.12.2)
 
 ## 动态主题与高清背景
 
@@ -147,12 +160,12 @@ In **Appearance → Dynamic themes**, scroll through 19 built-in scenes. The 11 
 
 ## 安装与更新
 
-- [单文件安装版 EXE](https://github.com/Limit-fly/CloudClean/releases/download/v1.12.1/CloudClean-1.12.1-win64-setup.exe) 支持简体中文和英文，可离线安装到当前用户目录，默认创建开始菜单入口，可选桌面快捷方式。可在 Windows 已安装应用中卸载，用户配置和备份保留。
-- [便携版 ZIP](https://github.com/Limit-fly/CloudClean/releases/download/v1.12.1/CloudClean-1.12.1-win64.zip) 完整解压后直接运行。在线更新仍使用 ZIP，安装版和便携版的应用程序文件相同。
+- [单文件安装版 EXE](https://github.com/Limit-fly/CloudClean/releases/download/v1.12.2/CloudClean-1.12.2-win64-setup.exe) 支持简体中文和英文，可离线安装到当前用户目录，默认创建开始菜单入口，可选桌面快捷方式。可在 Windows 已安装应用中卸载，用户配置和备份保留。
+- [便携版 ZIP](https://github.com/Limit-fly/CloudClean/releases/download/v1.12.2/CloudClean-1.12.2-win64.zip) 完整解压后直接运行。在线更新仍使用 ZIP，安装版和便携版的应用程序文件相同。
 
 - **启动检查默认关闭**，从 v1.5.0 或更早版本首次升级后需要重新勾选。左侧 **设置 → 软件更新** 可开启「自动更新（启动时检查）」或直接点击「检查更新」。关于页也保留手动入口。发现新版本时可以选择稍后再说，只有确认“更新并重启”后才开始下载。
 - 校验并解压到安装目录下的临时文件夹，退出旧进程后逐项备份、替换并重启。遇到文件占用或新版启动失败时尝试恢复旧版。详见[更新流程和回滚限制](docs/windows-integration.md#在线更新)。
-- **如果旧版弹出黑色更新框**，请关闭弹窗并退出旧程序，完整解压 v1.12.1 到可写的新目录，打开新目录中的 CloudClean.exe。v1.3.0 或更早版本也请手动升级。请保留 CloudClean.Update.exe 及所有依赖。建议使用独立目录，避免放在需要提权的位置。
+- **如果旧版弹出黑色更新框**，请关闭弹窗并退出旧程序，完整解压 v1.12.2 到可写的新目录，打开新目录中的 CloudClean.exe。v1.3.0 或更早版本也请手动升级。请保留 CloudClean.Update.exe 及所有依赖。建议使用独立目录，避免放在需要提权的位置。
 - 在左侧 **外观设置** 预览主题，切换深浅模式，调整强调色、顶栏颜色及圆角。点击“应用主题”保存，取消会恢复原设置。为保证文字可读性，程序会调整过亮的按钮或顶栏颜色。
 
 | 云净伙伴 · 浅色 | 云朵红 · 浅色 |
@@ -202,7 +215,7 @@ node scripts/make-gallery.cjs
 
 ### 1. 使用便携版
 
-可直接运行 `dist/CloudClean/` 内的程序，或完整解压 `dist/CloudClean-1.12.1-win64.zip` 后运行。请保留同目录下的 Qt 运行库与平台插件。
+可直接运行 `dist/CloudClean/` 内的程序，或完整解压 `dist/CloudClean-1.12.2-win64.zip` 后运行。请保留同目录下的 Qt 运行库与平台插件。
 
 ```text
 双击  scripts\run.bat        （等价于运行 dist\CloudClean\CloudClean.exe）
@@ -290,12 +303,15 @@ mingw32-make -j4 release
 | 系统深度清理 | 系统崩溃转储 | Windows/Minidump 下的 .dmp 文件和 Windows/MEMORY.DMP |
 | 用户临时文件 | 图标缓存 | Explorer 下的 iconcache_*.db |
 | 隐私痕迹 | 最近文档 | Recent 本层的 .lnk，保留目标文档 |
-| 软件缓存 | 微信、QQ、Steam、VS Code、Teams、Discord、Adobe | 指定的界面缓存和媒体缓存格式 |
+| 软件缓存 | 微信、QQ、Teams、Discord、Slack | 已知网页容器的缓存，包括微信 4 Radium 的多标签页、网页视图与游戏界面。默认不勾选 |
+| 软件缓存 | Steam、VS Code、Cursor、Obsidian、Notion、Adobe | 已知的界面缓存目录，Adobe 仅处理媒体缓存目录内的 .pek 和 .cfa |
 | 开发环境缓存 | npm、Gradle、pip、NuGet、Maven | 日志、HTTP 下载缓存或失败标记，保留项目依赖 |
 | 系统空间管理 | Windows 清理、组件维护、休眠、还原与回收站、隐私记录 | 独立操作，沙盒只供预览 |
-| 浏览器缓存 | Brave、Vivaldi 和 Opera | 仅指定目录的可识别缓存文件 |
-| 浏览器缓存 | Chrome 和 Edge | 各配置目录下的 Cache、Code Cache、GPUCache |
-| 浏览器缓存 | Firefox | 各配置目录下的 cache2、startupCache |
+| 浏览器缓存 | Chrome、Edge、Brave、Vivaldi、Opera 与 Opera GX | 网页、代码、GPU、Dawn 和着色器缓存 |
+| 浏览器缓存 | QQ 浏览器、360 安全浏览器、360 极速浏览器及 X 版 | 系统盘常见安装布局中的标准 Chromium 缓存 |
+| 浏览器缓存 | Firefox | cache2/entries 的 40 位十六进制条目及 startupCache 指定文件 |
+
+**聊天与浏览器数据保护**。建议先退出软件。仅识别系统盘已知位置和文件名格式，跳过最近 24 小时写入的文件。不会递归搜索名称含有 Cache 的文件夹，也不会按 .bin 或 .cache 批量选中聊天或浏览器文件。保留聊天记录、收发目录、账号数据、站点离线存储。图片、视频、聊天附件即使占用很大，也请在相应软件中自行核对。具体规则见 [AppCacheRules.cpp](src/core/AppCacheRules.cpp)。
 
 不逐文件删除回收站、Windows.old、系统升级目录、更新缓存和传递优化缓存。保留 Prefetch、当前 CBS 和 DISM 日志、浏览器书签、Cookie 和密码。
 
@@ -415,7 +431,7 @@ CloudClean/
 1. **验证范围**。真实安装卸载在 GitHub 托管的临时 Windows 虚拟机中执行。本地测试仅删除新建的测试文件与测试键，使用 Windows reg.exe 回导测试备份。没有卸载用户已有程序。不同版本的提权提示、重启和自定义子进程行为仍需分别核对。
 2. **权限**。清理器不修改文件权限，文件被占用或无法复核时跳过。注册表 HKLM 项可能需要管理员权限。
 3. **注册表判定**。即使目标文件确实缺失，相关应用也可能正在升级或待修复。除失效缓存外，请自行核对后勾选。还原 .reg 文件不会重新安装软件或恢复文件、权限及服务。
-4. **浏览器缓存**：仅清理 Cache / Code Cache / GPUCache / cache2 / startupCache；运行中的浏览器可能占用部分缓存文件，这些文件会被跳过而不影响浏览器数据。未覆盖 360 浏览器、QQ 浏览器等国内 Chromium 壳浏览器的自定义目录。
+4. **浏览器缓存**。不跟随自定义数据目录、重定向到其他盘的目录或文件夹联接。便携浏览器或布局有变化的版本可能扫描不到。删除前会复核快照，跳过被占用或已变化的文件。
 5. **硬件字段差异**：虚拟显卡的显存、DAC 类型等字段 WMI 不提供，显示为"未报告"或说明文字；参考软件中的"芯片组信息"需要额外读取 PCI 设备，初版仅展示系统与固件识别信息；"处理器类型"采用 Intel 显示型号口径（本机 Family 6 Model 60 Stepping 3，CPUID `0x000306C3`），与 Windows 注册表 `Identifier` 一致。
    - 显示器按 `EnumDisplayMonitors` 逐台展示，并通过设备 ID 中的 `MONITOR\<厂商><产品码>` 匹配注册表 EDID；未能匹配到 EDID 的虚拟/镜像显示器，其尺寸、生产日期等显示为"—"。支持模式列表与"当前显示模式"仍以主显示器为准。
    - 默认字体（Microsoft YaHei UI）缺少乘号 `×` 字形，显示器分辨率、尺寸与模式列表统一使用 ASCII `x`（如 `1920 x 1080`、`48cm x 27cm`、`1920x1080 32位@60Hz`）以免显示空白。
@@ -428,7 +444,6 @@ CloudClean/
 
 ## 七、后续可迭代方向（待确认）
 
-- 支持 360 / QQ / 微信等应用缓存的独立规则与自定义扫描目录；
 - 清理前创建还原点；
 - 硬件页补充芯片组 / 内存实时时序 / 温度（需管理员驱动）与可导出的硬件报告（TXT / HTML）；
 - 设置页：白名单、忽略列表、开机自启、字号。
